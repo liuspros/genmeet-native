@@ -1,0 +1,47 @@
+{
+  "project_info": {
+    "project_number": "823991724365",
+    "project_id": "genmeet",
+    "storage_bucket": "genmeet.firebasestorage.app"
+  },
+  "client": [
+    {
+      "client_info": {
+        "mobilesdk_app_id": "1:823991724365:android:843b5344292d78abd22f04",
+        "android_client_info": {
+          "package_name": "com.genmeet.genmeet_app"
+        }
+      },
+      "oauth_client": [
+        {
+          "client_id": "823991724365-dnfv2hso14u8denur1mamj4k2vnli4lr.apps.googleusercontent.com",
+          "client_type": 1,
+          "android_info": {
+            "package_name": "com.genmeet.genmeet_app",
+            "certificate_hash": "be8f857fb195e3834b455d37858f448d511adce1"
+          }
+        },
+        {
+          "client_id": "823991724365-r6mbr415u16kdshfs94703sceguvn4u4.apps.googleusercontent.com",
+          "client_type": 3
+        }
+      ],
+      "api_key": [
+        {
+          "current_key": "AIzaSyCsZoQAYsR9zDN77hLPJHxC82LNyEUAr7g"
+        }
+      ],
+      "services": {
+        "appinvite_service": {
+          "other_platform_oauth_client": [
+            {
+              "client_id": "823991724365-r6mbr415u16kdshfs94703sceguvn4u4.apps.googleusercontent.com",
+              "client_type": 3
+            }
+          ]
+        }
+      }
+    }
+  ],
+  "configuration_version": "1"
+}
