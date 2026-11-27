@@ -98,6 +98,7 @@ class _HomeState extends State<HomeScreen> {
             for (final t in _tabs) Padding(padding: const EdgeInsets.only(right: 8), child: SmallPill(t, bg: active == t ? Colors.white : C.card2, fg: active == t ? C.ink : const Color(0xFFC9C9D0), onTap: () => setState(() => tab = t))),
           ])),
           gap(14),
+          if (s.error != null) ...[Notice(s.error!), gap(10)],
           if (err.isNotEmpty) ...[Notice(err), gap(10)],
           if (p.courses.isNotEmpty && list.isEmpty) Text(active == 'Live' ? 'No class is live right now.' : 'No ${active.toLowerCase()} classes.', style: const TextStyle(color: C.mute)),
           for (final m in list) ...[_card(m, p.lecturer, active, live.contains(m)), gap(12)],

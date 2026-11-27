@@ -19,6 +19,7 @@ class AppState extends ChangeNotifier {
   Map<String, List<Msg>> msgs = {};
   Map<String, int> seen = {};
   int seenCls = 0;
+  String? error;
   String _key = '';
   final List<StreamSubscription> _subs = [];
   StreamSubscription? _authSub, _userSub;
@@ -47,6 +48,13 @@ class AppState extends ChangeNotifier {
     return t;
   }
 
+  void _fail(Object e) {
+    error = (e is FirebaseException && e.code == 'permission-denied')
+        ? 'Firebase blocked this read. Publish the latest firestore.rules in the Firebase console.'
+        : 'Could not load your data. Check your connection.';
+    notifyListeners();
+  }
+
   void _onAuth(User? u) {
     user = u;
     _userSub?.cancel();
@@ -63,7 +71,8 @@ class AppState extends ChangeNotifier {
       ready = true;
       _watch();
       notifyListeners();
-    }, onError: (_) {
+    }, onError: (e) {
+      _fail(e);
       profile = null;
       ready = true;
       notifyListeners();
@@ -78,6 +87,7 @@ class AppState extends ChangeNotifier {
     for (final s in _subs) { s.cancel(); }
     _subs.clear();
     msgs = {}; meetings = []; titles = {};
+    error = null;
     if (codes.isEmpty) return;
     final db = FirebaseFirestore.instance;
     for (final c in codes) {
@@ -85,18 +95,18 @@ class AppState extends ChangeNotifier {
       _subs.add(db.collection('groups/$c/messages').orderBy('t', descending: true).limit(20).snapshots().listen((s) {
         msgs[c] = s.docs.map(Msg.fromDoc).toList();
         notifyListeners();
-      }, onError: (_) {}));
+      }, onError: _fail));
     }
     seenCls = prefs.getInt('seen-classes') ?? _init('seen-classes');
     final first = codes.take(30).toList();
     _subs.add(db.collection('meetings').where('classCode', whereIn: first).snapshots().listen((s) {
       meetings = s.docs.map(Meeting.fromDoc).toList();
       notifyListeners();
-    }, onError: (_) {}));
+    }, onError: _fail));
     _subs.add(db.collection('groups').where(FieldPath.documentId, whereIn: first).snapshots().listen((s) {
       titles = {for (final d in s.docs) d.id: (d.data()['name'] ?? d.id) as String};
       notifyListeners();
-    }, onError: (_) {}));
+    }, onError: _fail));
   }
 
   @override

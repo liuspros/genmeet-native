@@ -18,6 +18,7 @@ class ChatsScreen extends StatelessWidget {
       Padding(
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 130),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+          if (s.error != null) ...[Notice(s.error!), gap(12)],
           if (courses.isEmpty)
             DarkCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('No chats yet', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),

@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
 import '../logos.dart';
 import '../theme.dart';
@@ -37,7 +38,9 @@ class _ClassAlertState extends State<ClassAlertScreen> {
   }
 
   @override
-  Widget build(BuildContext context) => Scaffold(
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+      value: const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light),
+      child: Scaffold(
         backgroundColor: C.blue,
         body: SafeArea(
           child: Padding(
@@ -68,5 +71,5 @@ class _ClassAlertState extends State<ClassAlertScreen> {
             ]),
           ),
         ),
-      );
+      ));
 }

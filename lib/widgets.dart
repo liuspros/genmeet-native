@@ -76,17 +76,18 @@ class SmallPill extends StatelessWidget {
 }
 
 class Field extends StatelessWidget {
-  const Field({super.key, required this.label, required this.controller, this.hint, this.obscure = false, this.maxLines = 1, this.keyboard});
+  const Field({super.key, required this.label, required this.controller, this.hint, this.obscure = false, this.maxLines = 1, this.keyboard, this.onChanged});
   final String label;
   final TextEditingController controller;
   final String? hint;
   final bool obscure;
   final int maxLines;
   final TextInputType? keyboard;
+  final ValueChanged<String>? onChanged;
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(padding: const EdgeInsets.only(left: 16, bottom: 6), child: Text(label, style: const TextStyle(fontSize: 12, color: C.mute))),
-        TextField(controller: controller, obscureText: obscure, maxLines: maxLines, keyboardType: keyboard, decoration: InputDecoration(hintText: hint)),
+        TextField(controller: controller, obscureText: obscure, maxLines: maxLines, keyboardType: keyboard, onChanged: onChanged, decoration: InputDecoration(hintText: hint)),
       ]);
 }
 

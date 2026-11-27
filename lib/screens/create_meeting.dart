@@ -67,7 +67,7 @@ class _CreateState extends State<CreateMeetingScreen> {
           child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
             Dropdown(label: 'Course', value: course, items: {for (final c in courses) c: c}, onChanged: (v) => setState(() => course = v)),
             gap(14),
-            Field(label: 'Title', controller: title, hint: 'Week 6 · Meiosis'),
+            Field(label: 'Title', controller: title, hint: 'Week 6 · Meiosis', onChanged: (_) => setState(() {})),
             gap(14),
             Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Padding(padding: EdgeInsets.only(left: 16, bottom: 6), child: Text('Start', style: TextStyle(fontSize: 12, color: C.mute))),

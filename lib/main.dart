@@ -16,7 +16,6 @@ Future<void> main() async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
-  SystemChrome.setSystemUIOverlayStyle(const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light));
   final prefs = await SharedPreferences.getInstance();
   runApp(GenMeetApp(state: AppState(prefs)));
 }
@@ -32,6 +31,11 @@ class GenMeetApp extends StatelessWidget {
           debugShowCheckedModeBanner: false,
           navigatorKey: navKey,
           theme: buildTheme(),
+          builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
+            // White hero cards sit under the status bar, so its icons are dark. The blue splash and alert use light icons.
+            value: const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light),
+            child: child!,
+          ),
           home: const Root(),
         ),
       );
@@ -67,15 +71,23 @@ class _RootState extends State<Root> {
 
 class SplashScreen extends StatelessWidget {
   const SplashScreen({super.key});
+  // The logo sits exactly where the native splash draws it, so the two blend into one splash.
   @override
-  Widget build(BuildContext context) => Scaffold(
-        backgroundColor: C.blue,
-        body: Center(child: Column(mainAxisSize: MainAxisSize.min, children: [
-          appMark(120),
-          const SizedBox(height: 18),
-          const Text('GenMeet', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w500, letterSpacing: -1)),
-          const SizedBox(height: 6),
-          const Text('Your class, one tap away.', style: TextStyle(fontSize: 15, color: Color(0xFFDCE5FF))),
-        ])),
+  Widget build(BuildContext context) => AnnotatedRegion<SystemUiOverlayStyle>(
+        value: const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light),
+        child: Scaffold(
+          backgroundColor: C.blue,
+          body: Stack(children: [
+            Center(child: appMark(120)),
+            Align(
+              alignment: const Alignment(0, .4),
+              child: Column(mainAxisSize: MainAxisSize.min, children: const [
+                Text('GenMeet', style: TextStyle(fontSize: 36, fontWeight: FontWeight.w500, letterSpacing: -1)),
+                SizedBox(height: 6),
+                Text('Your class, one tap away.', style: TextStyle(fontSize: 15, color: Color(0xFFDCE5FF))),
+              ]),
+            ),
+          ]),
+        ),
       );
 }
