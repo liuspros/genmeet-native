@@ -1,22 +1,11 @@
 import 'package:flutter/material.dart';
-import 'package:google_sign_in/google_sign_in.dart';
 import 'package:intl/intl.dart';
 import '../api.dart';
+import '../google.dart';
 import '../logos.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
-
-const _scopes = ['email', 'https://www.googleapis.com/auth/meetings.space.created'];
-
-// Uses the Google account already signed in on the phone, so lecturers are not asked to sign in again.
-Future<String?> _meetToken() async {
-  final g = GoogleSignIn(scopes: _scopes);
-  final acc = await g.signInSilently() ?? await g.signIn();
-  if (acc == null) return null;
-  await g.requestScopes(_scopes);
-  return (await acc.authentication).accessToken;
-}
 
 class CreateMeetingScreen extends StatefulWidget {
   const CreateMeetingScreen({super.key});
@@ -43,7 +32,7 @@ class _CreateState extends State<CreateMeetingScreen> {
   Future<void> _create() async {
     setState(() { busy = true; err = ''; });
     try {
-      final token = await _meetToken();
+      final token = await meetToken();
       if (token == null) throw Exception('Google sign-in was cancelled.');
       await api('POST', '/api/meetings', body: {'course': course, 'title': title.text, 'start': start!.millisecondsSinceEpoch, 'minutes': int.parse(mins), 'access': access, 'googleToken': token});
       if (mounted) Navigator.pop(context);

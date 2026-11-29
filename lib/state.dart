@@ -20,6 +20,9 @@ class AppState extends ChangeNotifier {
   Map<String, int> seen = {};
   int seenCls = 0;
   String? error;
+  Map<String, String> myAttendance = {};
+  String _attKey = '';
+  StreamSubscription? _attSub;
   String _key = '';
   final List<StreamSubscription> _subs = [];
   StreamSubscription? _authSub, _userSub;
@@ -70,6 +73,7 @@ class AppState extends ChangeNotifier {
       profile = s.exists ? Profile.fromDoc(u.uid, s.data()!) : null;
       ready = true;
       _watch();
+      _watchAttendance();
       notifyListeners();
     }, onError: (e) {
       _fail(e);
@@ -77,6 +81,20 @@ class AppState extends ChangeNotifier {
       ready = true;
       notifyListeners();
     });
+  }
+
+  // A student's own attendance results, one status per class.
+  void _watchAttendance() {
+    final sid = profile?.studentId ?? '';
+    if (sid == _attKey) return;
+    _attKey = sid;
+    _attSub?.cancel();
+    myAttendance = {};
+    if (sid.isEmpty) return;
+    _attSub = FirebaseFirestore.instance.collection('attendanceRows').where('studentId', isEqualTo: sid).snapshots().listen((s) {
+      myAttendance = {for (final d in s.docs) (d.data()['meetingId'] ?? '') as String: (d.data()['status'] ?? '') as String};
+      notifyListeners();
+    }, onError: (_) {});
   }
 
   void _watch() {
@@ -113,6 +131,7 @@ class AppState extends ChangeNotifier {
   void dispose() {
     _authSub?.cancel();
     _userSub?.cancel();
+    _attSub?.cancel();
     for (final s in _subs) { s.cancel(); }
     super.dispose();
   }

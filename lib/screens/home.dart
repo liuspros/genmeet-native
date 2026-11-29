@@ -8,6 +8,7 @@ import '../state.dart';
 import '../theme.dart';
 import '../util.dart';
 import '../widgets.dart';
+import 'attendance.dart';
 import 'courses.dart';
 import 'create_meeting.dart';
 
@@ -101,13 +102,13 @@ class _HomeState extends State<HomeScreen> {
           if (s.error != null) ...[Notice(s.error!), gap(10)],
           if (err.isNotEmpty) ...[Notice(err), gap(10)],
           if (p.courses.isNotEmpty && list.isEmpty) Text(active == 'Live' ? 'No class is live right now.' : 'No ${active.toLowerCase()} classes.', style: const TextStyle(color: C.mute)),
-          for (final m in list) ...[_card(m, p.lecturer, active, live.contains(m)), gap(12)],
+          for (final m in list) ...[_card(m, p.lecturer, active, live.contains(m), s), gap(12)],
         ]),
       ),
     ]);
   }
 
-  Widget _card(Meeting m, bool lecturer, String active, bool isLive) {
+  Widget _card(Meeting m, bool lecturer, String active, bool isLive, AppState s) {
     final joinable = active != 'Cancelled' && now.isAfter(m.start.subtract(const Duration(minutes: 15))) && now.isBefore(m.end);
     return DarkCard(
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -127,6 +128,14 @@ class _HomeState extends State<HomeScreen> {
                 onTap: () => launchUrl(Uri.parse(m.link), mode: LaunchMode.externalApplication),
                 child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [meetIcon(18), const SizedBox(width: 8), const Text('Join', style: TextStyle(color: C.ink, fontWeight: FontWeight.w700, fontSize: 15))])),
               ),
+            )
+          else if (lecturer && active == 'Ended')
+            Material(color: C.blue, shape: const StadiumBorder(), child: InkWell(customBorder: const StadiumBorder(), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AttendanceScreen(meeting: m))), child: const Padding(padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Text('Attendance', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)))))
+          else if (!lecturer && active == 'Ended' && (s.myAttendance[m.id] ?? '').isNotEmpty)
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
+              decoration: BoxDecoration(color: statusColor(s.myAttendance[m.id]!), borderRadius: BorderRadius.circular(999)),
+              child: Text(statusLabels[s.myAttendance[m.id]!] ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
             )
           else
             Container(

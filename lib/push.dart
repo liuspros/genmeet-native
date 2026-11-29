@@ -2,7 +2,10 @@ import 'dart:convert';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
+import 'package:android_intent_plus/android_intent.dart';
+import 'package:android_intent_plus/flag.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
 import 'firebase_options.dart';
 import 'screens/class_alert.dart';
@@ -53,12 +56,25 @@ Future<void> _show(Map<String, dynamic> data) async {
   );
 }
 
+// Tries to open the Meet link straight away, even from the background. Android only allows this when the user has
+// granted "Display over other apps". If it is blocked, the full-screen alert is still shown.
+Future<void> _autoOpen(String link) async {
+  if (link.isEmpty) return;
+  try {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.reload();
+    if (!(prefs.getBool('autoOpenMeet') ?? true)) return;
+    await AndroidIntent(action: 'action_view', data: link, flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK]).launch();
+  } catch (_) {}
+}
+
 // Runs when a push arrives while the app is closed or in the background.
 @pragma('vm:entry-point')
 Future<void> firebaseBackgroundHandler(RemoteMessage m) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await _initLocal();
   await _show(m.data);
+  if (m.data['kind'] == 'class-start') await _autoOpen('${m.data['link'] ?? ''}');
 }
 
 class Push {
@@ -73,9 +89,10 @@ class Push {
     await fm.requestPermission();
     await _register(await fm.getToken());
     fm.onTokenRefresh.listen(_register);
+    final prefs = await SharedPreferences.getInstance();
     FirebaseMessaging.onMessage.listen((m) {
       if (m.data['kind'] == 'class-start') {
-        _open(jsonEncode({'kind': 'class-start', 'title': m.data['body'], 'course': m.data['course'], 'link': m.data['link']}), auto: true);
+        _open(jsonEncode({'kind': 'class-start', 'title': m.data['body'], 'course': m.data['course'], 'link': m.data['link']}), auto: prefs.getBool('autoOpenMeet') ?? true);
       } else {
         _show(m.data);
       }

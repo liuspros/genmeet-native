@@ -3,6 +3,7 @@ import 'package:android_intent_plus/android_intent.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:flutter/material.dart';
 import 'package:google_sign_in/google_sign_in.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import '../api.dart';
 import '../config.dart';
 import '../logos.dart';
@@ -19,7 +20,7 @@ class MeScreen extends StatefulWidget {
 }
 
 class _MeState extends State<MeScreen> {
-  String err = '';
+  String err = '', alertMsg = '';
   bool busy = false;
 
   Future<void> _link(AppState s) async {
@@ -34,6 +35,24 @@ class _MeState extends State<MeScreen> {
     } catch (e) { err = friendly(e); }
     if (mounted) setState(() => busy = false);
   }
+
+  Future<void> _test({bool now = false}) async {
+    setState(() => alertMsg = 'Sending…');
+    try {
+      final d = await api('POST', '/api/push/test', body: {'now': now});
+      if (d['scheduled'] == true) {
+        alertMsg = 'Queued. Lock your phone now. It arrives within about a minute. If nothing comes, the minute-by-minute scheduler is not running yet.';
+      } else {
+        alertMsg = (d['devices'] ?? 0) == 0 ? 'No device is registered. Open the app once while signed in, allow notifications, then try again.' : 'Sent to ${d['devices']} device(s).';
+      }
+    } catch (e) { alertMsg = friendly(e); }
+    if (mounted) setState(() {});
+  }
+
+  Widget _setting(String label, String action, {String? data, Map<String, dynamic>? args}) => Padding(
+        padding: const EdgeInsets.only(top: 8),
+        child: PillButton(label, bg: C.card2, fg: Colors.white, height: 48, onPressed: () => AndroidIntent(action: action, data: data, arguments: args).launch()),
+      );
 
   @override
   Widget build(BuildContext context) {
@@ -78,9 +97,27 @@ class _MeState extends State<MeScreen> {
           PillButton(p.lecturer ? 'My courses' : 'Register or view courses', bg: C.card2, fg: Colors.white, height: 52, onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CoursesScreen()))),
           if (Platform.isAndroid) ...[
             gap(12),
-            PillButton('Allow full-screen class alerts', bg: C.card2, fg: Colors.white, height: 52, onPressed: () => const AndroidIntent(action: 'android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT', data: 'package:$androidPackage').launch()),
-            gap(6),
-            const Padding(padding: EdgeInsets.symmetric(horizontal: 16), child: Text('Needed on Android 14 and later so the class-starting screen can appear over the lock screen.', style: TextStyle(color: C.mute, fontSize: 12))),
+            DarkCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              const Text('Class alerts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+              gap(6),
+              const Text('Set these once so the class-starting screen appears and Meet can open by itself.', style: TextStyle(color: C.mute)),
+              gap(6),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                title: const Text('Open Meet automatically'),
+                value: s.prefs.getBool('autoOpenMeet') ?? true,
+                onChanged: (v) async { await s.prefs.setBool('autoOpenMeet', v); setState(() {}); },
+              ),
+              _setting('Notification settings', 'android.settings.APP_NOTIFICATION_SETTINGS', args: {'android.provider.extra.APP_PACKAGE': androidPackage}),
+              _setting('Allow full-screen alerts', 'android.settings.MANAGE_APP_USE_FULL_SCREEN_INTENT', data: 'package:$androidPackage'),
+              _setting('Display over other apps', 'android.settings.action.MANAGE_OVERLAY_PERMISSION', data: 'package:$androidPackage'),
+              _setting('Ignore battery limits', 'android.settings.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS', data: 'package:$androidPackage'),
+              gap(12),
+              PillButton('Test alert in about a minute', bg: C.blue, fg: Colors.white, height: 48, onPressed: () => _test()),
+              gap(8),
+              PillButton('Test alert right now', bg: C.card2, fg: Colors.white, height: 48, onPressed: () => _test(now: true)),
+              if (alertMsg.isNotEmpty) ...[gap(8), Text(alertMsg, style: const TextStyle(color: C.mute, fontSize: 13))],
+            ])),
           ],
           gap(12),
           PillButton('Sign out', bg: C.blue, fg: Colors.white, onPressed: () async {
