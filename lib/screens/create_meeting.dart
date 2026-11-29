@@ -15,6 +15,8 @@ class CreateMeetingScreen extends StatefulWidget {
 
 class _CreateState extends State<CreateMeetingScreen> {
   final title = TextEditingController();
+  final link = TextEditingController();
+  String mode = 'NEW';
   String? course;
   DateTime? start;
   String mins = '60', access = 'OPEN', err = '';
@@ -32,9 +34,16 @@ class _CreateState extends State<CreateMeetingScreen> {
   Future<void> _create() async {
     setState(() { busy = true; err = ''; });
     try {
-      final token = await meetToken();
-      if (token == null) throw Exception('Google sign-in was cancelled.');
-      await api('POST', '/api/meetings', body: {'course': course, 'title': title.text, 'start': start!.millisecondsSinceEpoch, 'minutes': int.parse(mins), 'access': access, 'googleToken': token});
+      String? token;
+      if (mode == 'NEW') {
+        token = await meetToken();
+        if (token == null) throw Exception('Google sign-in was cancelled.');
+      }
+      await api('POST', '/api/meetings', body: {
+        'course': course, 'title': title.text, 'start': start!.millisecondsSinceEpoch, 'minutes': int.parse(mins), 'access': access,
+        if (token != null) 'googleToken': token,
+        if (mode == 'OWN') 'link': link.text.trim(),
+      });
       if (mounted) Navigator.pop(context);
     } catch (e) { err = friendly(e); }
     if (mounted) setState(() => busy = false);
@@ -65,11 +74,19 @@ class _CreateState extends State<CreateMeetingScreen> {
             gap(14),
             Dropdown(label: 'Duration', value: mins, items: const {'30': '30 min', '45': '45 min', '60': '60 min', '90': '90 min', '120': '120 min'}, onChanged: (v) => setState(() => mins = v ?? '60')),
             gap(14),
-            Dropdown(label: 'Who can join', value: access, items: const {'OPEN': 'Anyone with the link joins directly', 'TRUSTED': 'I admit students from a lobby'}, onChanged: (v) => setState(() => access = v ?? 'OPEN')),
-            if (access == 'OPEN') ...[gap(10), const Text('Anyone who has the link can enter. Share it only inside your class.', style: TextStyle(color: C.mute, fontSize: 13))],
+            Dropdown(label: 'Meeting link', value: mode, items: const {'NEW': 'Create a new Google Meet link', 'OWN': 'I already have a link'}, onChanged: (v) => setState(() => mode = v ?? 'NEW')),
+            if (mode == 'OWN') ...[
+              gap(14),
+              Field(label: 'Paste the link (Meet, Zoom or Teams)', controller: link, hint: 'https://meet.google.com/abc-defg-hij', onChanged: (_) => setState(() {})),
+              gap(8),
+              const Text('Students get the same class card and class-starting alert.', style: TextStyle(color: C.mute, fontSize: 13)),
+            ],
+            gap(14),
+            if (mode == 'NEW') Dropdown(label: 'Who can join', value: access, items: const {'OPEN': 'Anyone with the link joins directly', 'TRUSTED': 'I admit students from a lobby'}, onChanged: (v) => setState(() => access = v ?? 'OPEN')),
+            if (mode == 'NEW' && access == 'OPEN') ...[gap(10), const Text('Anyone who has the link can enter. Share it only inside your class.', style: TextStyle(color: C.mute, fontSize: 13))],
             if (err.isNotEmpty) ...[gap(12), Notice(err)],
             gap(18),
-            PillButton(busy ? 'Creating…' : 'Create meeting', bg: C.blue, fg: Colors.white, leading: meetIcon(18), onPressed: busy || course == null || start == null || title.text.trim().isEmpty ? null : _create),
+            PillButton(busy ? 'Creating…' : 'Create meeting', bg: C.blue, fg: Colors.white, leading: meetIcon(18), onPressed: busy || course == null || start == null || title.text.trim().isEmpty || (mode == 'OWN' && link.text.trim().isEmpty) ? null : _create),
           ]),
         ),
       ]),
