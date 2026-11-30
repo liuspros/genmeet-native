@@ -33,6 +33,22 @@ void _open(String? payload, {required bool auto}) {
   ));
 }
 
+bool _launchConsumed = false;
+
+// If the app was opened by a class-start alert, returns its details so the call screen can be the very first screen.
+Future<Map<String, dynamic>?> consumeLaunchAlert() async {
+  await _initLocal();
+  final launch = await _notif.getNotificationAppLaunchDetails();
+  if (launch?.didNotificationLaunchApp ?? false) {
+    final p = launch!.notificationResponse?.payload;
+    if (p != null && p.isNotEmpty) {
+      final d = jsonDecode(p) as Map<String, dynamic>;
+      if (d['kind'] == 'class-start') { _launchConsumed = true; return d; }
+    }
+  }
+  return null;
+}
+
 // Class-start alerts ask Android to show a full-screen call-style screen. Everything else is a normal notification.
 Future<void> _show(Map<String, dynamic> data) async {
   final start = data['kind'] == 'class-start';
@@ -98,7 +114,7 @@ class Push {
       }
     });
     final launch = await _notif.getNotificationAppLaunchDetails();
-    if (launch?.didNotificationLaunchApp ?? false) _open(launch!.notificationResponse?.payload, auto: false);
+    if (!_launchConsumed && (launch?.didNotificationLaunchApp ?? false)) _open(launch!.notificationResponse?.payload, auto: false);
   }
 
   static Future<void> _register(String? token) async {

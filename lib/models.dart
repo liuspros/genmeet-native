@@ -20,14 +20,17 @@ class Profile {
 }
 
 class Meeting {
-  Meeting({required this.id, required this.classCode, required this.title, required this.start, required this.end, required this.link, required this.status, this.lecturerName, this.hostUid, required this.createdAt});
+  Meeting({required this.id, required this.classCode, required this.title, required this.start, required this.end, required this.link, required this.status, this.lecturerName, this.hostUid, required this.createdAt, this.sharedRecordings = const [], this.sharedTranscripts = const []});
   final String id, classCode, title, link, status;
   final DateTime start, end;
   final String? lecturerName, hostUid;
   final int createdAt;
+  final List<Map<String, dynamic>> sharedRecordings, sharedTranscripts;
   bool get cancelled => status == 'cancelled';
   factory Meeting.fromDoc(QueryDocumentSnapshot<Map<String, dynamic>> s) {
     final d = s.data();
+    List<Map<String, dynamic>> lst(Object? v) => v is List ? v.whereType<Map>().map((e) => Map<String, dynamic>.from(e)).toList() : <Map<String, dynamic>>[];
+    final sa = d['sharedArtifacts'] as Map<String, dynamic>?;
     DateTime ms(Object? v) => DateTime.fromMillisecondsSinceEpoch((v as num).toInt());
     return Meeting(
       id: s.id,
@@ -40,6 +43,8 @@ class Meeting {
       lecturerName: d['lecturerName'] as String?,
       hostUid: d['hostUid'] as String?,
       createdAt: ((d['createdAt'] ?? 0) as num).toInt(),
+      sharedRecordings: lst(sa?['recordings']),
+      sharedTranscripts: lst(sa?['transcripts']),
     );
   }
 }

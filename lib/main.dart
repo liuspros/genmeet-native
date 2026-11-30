@@ -1,8 +1,12 @@
+import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:url_launcher/url_launcher.dart';
+import 'config.dart';
+import 'screens/class_alert.dart';
 import 'firebase_options.dart';
 import 'logos.dart';
 import 'push.dart';
@@ -10,6 +14,7 @@ import 'screens/login.dart';
 import 'screens/shell.dart';
 import 'state.dart';
 import 'theme.dart';
+import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -17,12 +22,15 @@ Future<void> main() async {
   FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);
   final prefs = await SharedPreferences.getInstance();
-  runApp(GenMeetApp(state: AppState(prefs)));
+  // If a class alert opened the app, its call screen is shown first, with no splash or sign-in in between.
+  final alert = await consumeLaunchAlert();
+  runApp(GenMeetApp(state: AppState(prefs), alert: alert));
 }
 
 class GenMeetApp extends StatelessWidget {
-  const GenMeetApp({super.key, required this.state});
+  const GenMeetApp({super.key, required this.state, this.alert});
   final AppState state;
+  final Map<String, dynamic>? alert;
   @override
   Widget build(BuildContext context) => AppScope(
         state: state,
@@ -36,7 +44,14 @@ class GenMeetApp extends StatelessWidget {
             value: const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light),
             child: child!,
           ),
-          home: const Root(),
+          home: alert == null
+              ? const Root()
+              : ClassAlertScreen(
+                  title: '${alert!['title'] ?? ''}',
+                  course: '${alert!['course'] ?? ''}',
+                  link: '${alert!['link'] ?? ''}',
+                  onExit: () => navKey.currentState?.pushReplacement(MaterialPageRoute(builder: (_) => const Root())),
+                ),
         ),
       );
 }
@@ -62,6 +77,7 @@ class _RootState extends State<Root> {
     final s = AppScope.of(context);
     if (splash || !s.ready) return const SplashScreen();
     if (s.user != null && s.profile != null) {
+      if (s.profile!.role == 'superadmin') return const SuperAdminNotice();
       WidgetsBinding.instance.addPostFrameCallback((_) => Push.start());
       return const Shell();
     }
@@ -89,5 +105,26 @@ class SplashScreen extends StatelessWidget {
             ),
           ]),
         ),
+      );
+}
+
+// Super admins work on the web panel, where pasting lists is easier.
+class SuperAdminNotice extends StatelessWidget {
+  const SuperAdminNotice({super.key});
+  @override
+  Widget build(BuildContext context) => Scaffold(
+        body: ListView(padding: EdgeInsets.zero, children: [
+          const HeroCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [Eyebrow('Super admin'), SizedBox(height: 8), HeroTitle('Use the web panel')])),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(20, 20, 20, 40),
+            child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
+              const Text('Lecturers, courses, students and settings are managed on the web admin panel.', style: TextStyle(color: C.mute, fontSize: 15)),
+              gap(18),
+              PillButton('Open admin panel', bg: C.blue, fg: Colors.white, onPressed: () => launchUrl(Uri.parse('$apiBase/superadmin'), mode: LaunchMode.externalApplication)),
+              gap(12),
+              PillButton('Sign out', bg: C.card2, fg: Colors.white, onPressed: () => FirebaseAuth.instance.signOut()),
+            ]),
+          ),
+        ]),
       );
 }

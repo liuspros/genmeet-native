@@ -7,9 +7,10 @@ import '../theme.dart';
 
 // Full-screen "class starting" screen, shown like an incoming call.
 class ClassAlertScreen extends StatefulWidget {
-  const ClassAlertScreen({super.key, required this.title, required this.course, required this.link, this.autoJoin = false});
+  const ClassAlertScreen({super.key, required this.title, required this.course, required this.link, this.autoJoin = false, this.onExit});
   final String title, course, link;
   final bool autoJoin;
+  final VoidCallback? onExit;
   @override
   State<ClassAlertScreen> createState() => _ClassAlertState();
 }
@@ -34,7 +35,13 @@ class _ClassAlertState extends State<ClassAlertScreen> {
   Future<void> _join() async {
     _t?.cancel();
     if (widget.link.isNotEmpty) await launchUrl(Uri.parse(widget.link), mode: LaunchMode.externalApplication);
-    if (mounted) Navigator.of(context).maybePop();
+    if (mounted) _close();
+  }
+
+  // When the alert is the first screen (app opened by the alert), leaving it goes to the normal app.
+  void _close() {
+    _t?.cancel();
+    if (widget.onExit != null) { widget.onExit!(); } else { Navigator.of(context).maybePop(); }
   }
 
   @override
@@ -67,7 +74,7 @@ class _ClassAlertState extends State<ClassAlertScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              TextButton(onPressed: () { _t?.cancel(); Navigator.of(context).maybePop(); }, child: const Text('Not now', style: TextStyle(color: Colors.white, fontSize: 16))),
+              TextButton(onPressed: _close, child: const Text('Not now', style: TextStyle(color: Colors.white, fontSize: 16))),
             ]),
           ),
         ),

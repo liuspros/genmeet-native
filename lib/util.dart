@@ -10,9 +10,14 @@ String when(DateTime s, DateTime e, DateTime now) {
   return '$label, ${hm(s)} to ${hm(e)}';
 }
 
+// "2d 4h", "2h 15m", "23 min", then "4:59" ticking by the second in the last 5 minutes.
 String countdown(Duration d) {
-  final s = d.inSeconds < 0 ? 0 : d.inSeconds;
-  final h = s ~/ 3600, m = (s % 3600) ~/ 60;
-  if (h >= 24) return '${h ~/ 24}d';
-  return '${h.toString().padLeft(2, '0')}:${m.toString().padLeft(2, '0')}';
+  final s = d.inSeconds;
+  if (s <= 0) return 'Now';
+  if (s < 300) return '${s ~/ 60}:${(s % 60).toString().padLeft(2, '0')}';
+  final m = s ~/ 60;
+  if (m < 60) return '$m min';
+  final h = m ~/ 60;
+  if (h < 24) return '${h}h ${m % 60}m';
+  return '${h ~/ 24}d ${h % 24}h';
 }

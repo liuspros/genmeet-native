@@ -11,6 +11,7 @@ import '../widgets.dart';
 import 'attendance.dart';
 import 'courses.dart';
 import 'create_meeting.dart';
+import 'recordings.dart';
 
 const _tabs = ['Live', 'Upcoming', 'Ended', 'Cancelled'];
 
@@ -29,7 +30,7 @@ class _HomeState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
-    _t = Timer.periodic(const Duration(seconds: 30), (_) { if (mounted) setState(() => now = DateTime.now()); });
+    _t = Timer.periodic(const Duration(seconds: 1), (_) { if (mounted) setState(() => now = DateTime.now()); });
   }
 
   @override
@@ -75,7 +76,7 @@ class _HomeState extends State<HomeScreen> {
         gap(18),
         Row(mainAxisAlignment: MainAxisAlignment.spaceBetween, crossAxisAlignment: CrossAxisAlignment.end, children: [
           Expanded(child: Text(next != null ? (next.lecturerName ?? next.classCode) : (p.courses.isEmpty ? 'Register your courses to begin.' : 'You are all caught up.'), style: const TextStyle(color: Color(0xFF5B5B63), fontSize: 15))),
-          if (next != null) Text(live.contains(next) ? 'Live' : countdown(next.start.difference(now)), style: const TextStyle(fontSize: 44, fontWeight: FontWeight.w700, color: C.ink, height: 1, letterSpacing: -1)),
+          if (next != null) Flexible(child: FittedBox(fit: BoxFit.scaleDown, child: Text(live.contains(next) ? 'Live' : countdown(next.start.difference(now)), style: const TextStyle(fontSize: 40, fontWeight: FontWeight.w700, color: C.ink, height: 1, letterSpacing: -1)))),
         ]),
       ])),
       Padding(
@@ -108,6 +109,30 @@ class _HomeState extends State<HomeScreen> {
     ]);
   }
 
+  Widget _act(String label, VoidCallback onTap, {Color bg = C.blue}) => Material(
+        color: bg,
+        shape: const StadiumBorder(),
+        child: InkWell(customBorder: const StadiumBorder(), onTap: onTap, child: Padding(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), child: Text(label, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14)))),
+      );
+
+  // After a class: lecturers get Attendance and Recording, students see their status and any shared recording.
+  Widget _endedActions(Meeting m, bool lecturer, AppState s) {
+    final status = s.myAttendance[m.id] ?? '';
+    final hasRec = m.sharedRecordings.isNotEmpty || m.sharedTranscripts.isNotEmpty;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      if (lecturer) ...[
+        _act('Attendance', () => Navigator.push(context, MaterialPageRoute(builder: (_) => AttendanceScreen(meeting: m)))),
+        const SizedBox(width: 8),
+        _act('Recording', () => Navigator.push(context, MaterialPageRoute(builder: (_) => RecordingScreen(meeting: m))), bg: C.card2),
+      ] else ...[
+        if (status.isNotEmpty) Container(padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12), decoration: BoxDecoration(color: statusColor(status), borderRadius: BorderRadius.circular(999)), child: Text(statusLabels[status] ?? '', style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 14))),
+        if (status.isNotEmpty && hasRec) const SizedBox(width: 8),
+        if (hasRec) _act('Recording', () => openArtifacts(context, m)),
+        if (status.isEmpty && !hasRec) Container(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), decoration: BoxDecoration(color: C.card2, borderRadius: BorderRadius.circular(999)), child: const Text('Ended', style: TextStyle(color: Color(0xFFC9C9D0), fontWeight: FontWeight.w700))),
+      ],
+    ]);
+  }
+
   Widget _card(Meeting m, bool lecturer, String active, bool isLive, AppState s) {
     final joinable = active != 'Cancelled' && now.isAfter(m.start.subtract(const Duration(minutes: 15))) && now.isBefore(m.end);
     return DarkCard(
@@ -129,14 +154,8 @@ class _HomeState extends State<HomeScreen> {
                 child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [meetIcon(18), const SizedBox(width: 8), const Text('Join', style: TextStyle(color: C.ink, fontWeight: FontWeight.w700, fontSize: 15))])),
               ),
             )
-          else if (lecturer && active == 'Ended')
-            Material(color: C.blue, shape: const StadiumBorder(), child: InkWell(customBorder: const StadiumBorder(), onTap: () => Navigator.push(context, MaterialPageRoute(builder: (_) => AttendanceScreen(meeting: m))), child: const Padding(padding: EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Text('Attendance', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 15)))))
-          else if (!lecturer && active == 'Ended' && (s.myAttendance[m.id] ?? '').isNotEmpty)
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),
-              decoration: BoxDecoration(color: statusColor(s.myAttendance[m.id]!), borderRadius: BorderRadius.circular(999)),
-              child: Text(statusLabels[s.myAttendance[m.id]!] ?? '', style: const TextStyle(fontWeight: FontWeight.w700)),
-            )
+          else if (active == 'Ended')
+            _endedActions(m, lecturer, s)
           else
             Container(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12),

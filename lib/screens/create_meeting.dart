@@ -17,6 +17,7 @@ class _CreateState extends State<CreateMeetingScreen> {
   final title = TextEditingController();
   final link = TextEditingController();
   String mode = 'NEW';
+  bool record = false;
   String? course;
   DateTime? start;
   String mins = '60', access = 'OPEN', err = '';
@@ -39,12 +40,17 @@ class _CreateState extends State<CreateMeetingScreen> {
         token = await meetToken();
         if (token == null) throw Exception('Google sign-in was cancelled.');
       }
-      await api('POST', '/api/meetings', body: {
+      final d = await api('POST', '/api/meetings', body: {
         'course': course, 'title': title.text, 'start': start!.millisecondsSinceEpoch, 'minutes': int.parse(mins), 'access': access,
         if (token != null) 'googleToken': token,
         if (mode == 'OWN') 'link': link.text.trim(),
+        'record': mode == 'NEW' && record,
       });
-      if (mounted) Navigator.pop(context);
+      if (mounted) {
+        final note = '${d['note'] ?? ''}';
+        if (note.isNotEmpty) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(note)));
+        Navigator.pop(context);
+      }
     } catch (e) { err = friendly(e); }
     if (mounted) setState(() => busy = false);
   }
@@ -83,6 +89,7 @@ class _CreateState extends State<CreateMeetingScreen> {
             ],
             gap(14),
             if (mode == 'NEW') Dropdown(label: 'Who can join', value: access, items: const {'OPEN': 'Anyone with the link joins directly', 'TRUSTED': 'I admit students from a lobby'}, onChanged: (v) => setState(() => access = v ?? 'OPEN')),
+            if (mode == 'NEW') SwitchListTile(contentPadding: EdgeInsets.zero, title: const Text('Record and transcribe this class'), subtitle: const Text('Needs a Google account that supports recording.', style: TextStyle(color: C.mute, fontSize: 12)), value: record, onChanged: (v) => setState(() => record = v)),
             if (mode == 'NEW' && access == 'OPEN') ...[gap(10), const Text('Anyone who has the link can enter. Share it only inside your class.', style: TextStyle(color: C.mute, fontSize: 13))],
             if (err.isNotEmpty) ...[gap(12), Notice(err)],
             gap(18),
