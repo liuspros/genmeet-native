@@ -21,6 +21,7 @@ jobs:
         run: |
           cp native/AndroidManifest.xml android/app/src/main/AndroidManifest.xml
           cp native/google-services.json android/app/google-services.json
+          cp native/MainActivity.kt android/app/src/main/kotlin/com/genmeet/genmeet_app/MainActivity.kt
           python3 tools/patch_android.py
           python3 tools/make_firebase_options.py
       - name: Use the fixed signing key (keeps Google sign-in working)

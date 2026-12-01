@@ -2,7 +2,9 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:url_launcher/url_launcher.dart';
+import '../keyguard.dart';
 import '../logos.dart';
+import '../push.dart';
 import '../theme.dart';
 
 // Full-screen "class starting" screen, shown like an incoming call.
@@ -32,9 +34,21 @@ class _ClassAlertState extends State<ClassAlertScreen> {
   @override
   void dispose() { _t?.cancel(); super.dispose(); }
 
+  // Join: if the phone is locked Android asks for the PIN / pattern / fingerprint first, then Meet opens.
   Future<void> _join() async {
     _t?.cancel();
+    final unlocked = await Keyguard.dismiss();
+    if (!unlocked) return; // PIN prompt cancelled, stay on this screen so the person can try again
+    await cancelClassAlert();
     if (widget.link.isNotEmpty) await launchUrl(Uri.parse(widget.link), mode: LaunchMode.externalApplication);
+    if (mounted) _close();
+  }
+
+  // Not now: stop ringing. If the phone is still locked, close the app instead of showing it over the lock screen.
+  Future<void> _decline() async {
+    _t?.cancel();
+    await cancelClassAlert();
+    if (await Keyguard.isLocked()) { SystemNavigator.pop(); return; }
     if (mounted) _close();
   }
 
@@ -74,7 +88,7 @@ class _ClassAlertState extends State<ClassAlertScreen> {
                 ),
               ),
               const SizedBox(height: 12),
-              TextButton(onPressed: _close, child: const Text('Not now', style: TextStyle(color: Colors.white, fontSize: 16))),
+              TextButton(onPressed: _decline, child: const Text('Not now', style: TextStyle(color: Colors.white, fontSize: 16))),
             ]),
           ),
         ),

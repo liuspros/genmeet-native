@@ -1,9 +1,8 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/material.dart';
-import 'package:android_intent_plus/android_intent.dart';
-import 'package:android_intent_plus/flag.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'api.dart';
@@ -13,13 +12,30 @@ import 'screens/class_alert.dart';
 final navKey = GlobalKey<NavigatorState>();
 final _notif = FlutterLocalNotificationsPlugin();
 const _channel = AndroidNotificationChannel('class_alerts', 'Class alerts', description: 'Class starting and schedule alerts', importance: Importance.max);
+// A separate channel for the ringing call-style alert. (Android never lets an app change an existing channel, so this is new.)
+const _callChannel = AndroidNotificationChannel(
+  'class_calls', 'Class calls',
+  description: 'Rings like a phone call when a class starts',
+  importance: Importance.max,
+  playSound: true,
+  enableVibration: true,
+  audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+);
+const _callId = 7001;
 
 Future<void> _initLocal() async {
   await _notif.initialize(
     const InitializationSettings(android: AndroidInitializationSettings('@mipmap/ic_launcher')),
     onDidReceiveNotificationResponse: (r) => _open(r.payload, auto: false),
   );
-  await _notif.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.createNotificationChannel(_channel);
+  final android = _notif.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+  await android?.createNotificationChannel(_channel);
+  await android?.createNotificationChannel(_callChannel);
+}
+
+// Stops the ringing and removes the call notification (used when the person joins or declines).
+Future<void> cancelClassAlert() async {
+  try { await _notif.cancel(_callId); } catch (_) {}
 }
 
 // Opens the full-screen "class starting" screen for a class-start alert.
@@ -49,11 +65,38 @@ Future<Map<String, dynamic>?> consumeLaunchAlert() async {
   return null;
 }
 
-// Class-start alerts ask Android to show a full-screen call-style screen. Everything else is a normal notification.
+// Class-start alerts ask Android to show a full-screen call-style screen over the lock screen. Everything else is a normal notification.
 Future<void> _show(Map<String, dynamic> data) async {
   final start = data['kind'] == 'class-start';
+  final payload = jsonEncode({'kind': data['kind'], 'title': data['body'], 'course': data['course'], 'link': data['link']});
+  if (start) {
+    await _notif.show(
+      _callId,
+      '${data['title'] ?? 'GenMeet'}',
+      '${data['body'] ?? ''}',
+      NotificationDetails(
+        android: AndroidNotificationDetails(
+          _callChannel.id, _callChannel.name,
+          channelDescription: _callChannel.description,
+          importance: Importance.max,
+          priority: Priority.max,
+          category: AndroidNotificationCategory.call,
+          fullScreenIntent: true,
+          visibility: NotificationVisibility.public,
+          ongoing: true,
+          autoCancel: false,
+          timeoutAfter: 60000,
+          audioAttributesUsage: AudioAttributesUsage.notificationRingtone,
+          additionalFlags: Int32List.fromList(<int>[4]), // FLAG_INSISTENT: keep ringing until answered
+          icon: '@mipmap/ic_launcher',
+        ),
+      ),
+      payload: payload,
+    );
+    return;
+  }
   await _notif.show(
-    start ? 7001 : DateTime.now().millisecondsSinceEpoch ~/ 1000,
+    DateTime.now().millisecondsSinceEpoch ~/ 1000,
     '${data['title'] ?? 'GenMeet'}',
     '${data['body'] ?? ''}',
     NotificationDetails(
@@ -62,26 +105,13 @@ Future<void> _show(Map<String, dynamic> data) async {
         channelDescription: _channel.description,
         importance: Importance.max,
         priority: Priority.max,
-        category: start ? AndroidNotificationCategory.call : AndroidNotificationCategory.message,
-        fullScreenIntent: start,
+        category: AndroidNotificationCategory.message,
         visibility: NotificationVisibility.public,
         icon: '@mipmap/ic_launcher',
       ),
     ),
-    payload: jsonEncode({'kind': data['kind'], 'title': data['body'], 'course': data['course'], 'link': data['link']}),
+    payload: payload,
   );
-}
-
-// Tries to open the Meet link straight away, even from the background. Android only allows this when the user has
-// granted "Display over other apps". If it is blocked, the full-screen alert is still shown.
-Future<void> _autoOpen(String link) async {
-  if (link.isEmpty) return;
-  try {
-    final prefs = await SharedPreferences.getInstance();
-    await prefs.reload();
-    if (!(prefs.getBool('autoOpenMeet') ?? true)) return;
-    await AndroidIntent(action: 'action_view', data: link, flags: <int>[Flag.FLAG_ACTIVITY_NEW_TASK]).launch();
-  } catch (_) {}
 }
 
 // Runs when a push arrives while the app is closed or in the background.
@@ -89,8 +119,8 @@ Future<void> _autoOpen(String link) async {
 Future<void> firebaseBackgroundHandler(RemoteMessage m) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await _initLocal();
+  // Only show the call screen. Meet opens when the person taps Join (after the phone PIN if locked).
   await _show(m.data);
-  if (m.data['kind'] == 'class-start') await _autoOpen('${m.data['link'] ?? ''}');
 }
 
 class Push {
@@ -100,7 +130,10 @@ class Push {
     if (_started) return;
     _started = true;
     await _initLocal();
-    await _notif.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.requestNotificationsPermission();
+    final android = _notif.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    await android?.requestNotificationsPermission();
+    // Android 14+ can switch off full-screen alerts. This does nothing if allowed, otherwise opens the settings page.
+    try { await android?.requestFullScreenIntentPermission(); } catch (_) {}
     final fm = FirebaseMessaging.instance;
     await fm.requestPermission();
     await _register(await fm.getToken());

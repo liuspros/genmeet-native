@@ -100,11 +100,11 @@ class _MeState extends State<MeScreen> {
             DarkCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               const Text('Class alerts', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
               gap(6),
-              const Text('Set these once so the class-starting screen appears and Meet can open by itself.', style: TextStyle(color: C.mute)),
+              const Text('Set these once so the class call rings and shows full screen, even on the lock screen. Answering asks for your phone PIN, then opens Meet.', style: TextStyle(color: C.mute)),
               gap(6),
               SwitchListTile(
                 contentPadding: EdgeInsets.zero,
-                title: const Text('Open Meet automatically'),
+                title: const Text('Auto-join when the app is open'),
                 value: s.prefs.getBool('autoOpenMeet') ?? true,
                 onChanged: (v) async { await s.prefs.setBool('autoOpenMeet', v); setState(() {}); },
               ),
