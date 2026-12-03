@@ -35,8 +35,11 @@ jobs:
         run: |
           dart run flutter_launcher_icons
           dart run flutter_native_splash:create
-      - run: flutter build apk --release
+   
+
+
+      - run: flutter build apk --release --split-per-abi
       - uses: actions/upload-artifact@v4
         with:
           name: genmeet-apk
-          path: build/app/outputs/flutter-apk/app-release.apk
+          path: build/app/outputs/flutter-apk/*-release.apk
