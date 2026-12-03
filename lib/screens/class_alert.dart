@@ -79,7 +79,7 @@ class _ClassAlertState extends State<ClassAlertScreen> {
               const Spacer(),
               appMark(96),
               const SizedBox(height: 28),
-              const Text(widget.mode == 'live' ? 'Class is live' : 'Class is starting', style: TextStyle(color: Color(0xFFDCE5FF), fontSize: 16)),
+              Text(widget.mode == 'live' ? 'Class is live' : 'Class is starting', style: const TextStyle(color: Color(0xFFDCE5FF), fontSize: 16)),
               const SizedBox(height: 8),
               Text(widget.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, height: 1.15)),
               const SizedBox(height: 10),
