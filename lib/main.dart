@@ -50,6 +50,8 @@ class GenMeetApp extends StatelessWidget {
                   title: '${alert!['title'] ?? ''}',
                   course: '${alert!['course'] ?? ''}',
                   link: '${alert!['link'] ?? ''}',
+                  meetingId: '${alert!['meetingId'] ?? ''}',
+                  mode: '${alert!['mode'] ?? 'meet'}',
                   onExit: () => navKey.currentState?.pushReplacement(MaterialPageRoute(builder: (_) => const Root())),
                 ),
         ),

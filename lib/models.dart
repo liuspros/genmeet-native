@@ -20,8 +20,8 @@ class Profile {
 }
 
 class Meeting {
-  Meeting({required this.id, required this.classCode, required this.title, required this.start, required this.end, required this.link, required this.status, this.lecturerName, this.hostUid, required this.createdAt, this.sharedRecordings = const [], this.sharedTranscripts = const []});
-  final String id, classCode, title, link, status;
+  Meeting({required this.id, required this.classCode, required this.title, required this.start, required this.end, required this.link, required this.status, this.lecturerName, this.hostUid, required this.createdAt, this.sharedRecordings = const [], this.sharedTranscripts = const [], this.mode = 'meet'});
+  final String id, classCode, title, link, status, mode; // mode: 'live' (GenMeet's own room) or 'meet' (old Google Meet link)
   final DateTime start, end;
   final String? lecturerName, hostUid;
   final int createdAt;
@@ -45,6 +45,7 @@ class Meeting {
       createdAt: ((d['createdAt'] ?? 0) as num).toInt(),
       sharedRecordings: lst(sa?['recordings']),
       sharedTranscripts: lst(sa?['transcripts']),
+      mode: (d['mode'] ?? 'meet') as String,
     );
   }
 }

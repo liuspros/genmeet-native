@@ -6,11 +6,12 @@ import '../keyguard.dart';
 import '../logos.dart';
 import '../push.dart';
 import '../theme.dart';
+import 'live_class.dart';
 
 // Full-screen "class starting" screen, shown like an incoming call.
 class ClassAlertScreen extends StatefulWidget {
-  const ClassAlertScreen({super.key, required this.title, required this.course, required this.link, this.autoJoin = false, this.onExit});
-  final String title, course, link;
+  const ClassAlertScreen({super.key, required this.title, required this.course, required this.link, this.meetingId = '', this.mode = 'meet', this.autoJoin = false, this.onExit});
+  final String title, course, link, meetingId, mode;
   final bool autoJoin;
   final VoidCallback? onExit;
   @override
@@ -40,6 +41,14 @@ class _ClassAlertState extends State<ClassAlertScreen> {
     final unlocked = await Keyguard.dismiss();
     if (!unlocked) return; // PIN prompt cancelled, stay on this screen so the person can try again
     await cancelClassAlert();
+    if (widget.mode == 'live' && widget.meetingId.isNotEmpty) {
+      // GenMeet's own room: open it straight away, no join screen, no permission prompts for students.
+      if (!mounted) return;
+      Navigator.of(context).pushReplacement(MaterialPageRoute(
+        builder: (_) => LiveClassScreen(meetingId: widget.meetingId, title: widget.title, host: false, onLeave: widget.onExit),
+      ));
+      return;
+    }
     if (widget.link.isNotEmpty) await launchUrl(Uri.parse(widget.link), mode: LaunchMode.externalApplication);
     if (mounted) _close();
   }
@@ -70,7 +79,7 @@ class _ClassAlertState extends State<ClassAlertScreen> {
               const Spacer(),
               appMark(96),
               const SizedBox(height: 28),
-              const Text('Class is starting', style: TextStyle(color: Color(0xFFDCE5FF), fontSize: 16)),
+              const Text(widget.mode == 'live' ? 'Class is live' : 'Class is starting', style: TextStyle(color: Color(0xFFDCE5FF), fontSize: 16)),
               const SizedBox(height: 8),
               Text(widget.title, textAlign: TextAlign.center, style: const TextStyle(fontSize: 34, fontWeight: FontWeight.w700, height: 1.15)),
               const SizedBox(height: 10),
@@ -82,7 +91,7 @@ class _ClassAlertState extends State<ClassAlertScreen> {
                 height: 64,
                 child: FilledButton.icon(
                   onPressed: _join,
-                  icon: SizedBox(width: 24, height: 24, child: meetIcon(24)),
+                  icon: widget.mode == 'live' ? const Icon(Icons.videocam_rounded, size: 24) : SizedBox(width: 24, height: 24, child: meetIcon(24)),
                   label: const Text('Join class', style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   style: FilledButton.styleFrom(backgroundColor: Colors.white, foregroundColor: C.ink, shape: const StadiumBorder()),
                 ),

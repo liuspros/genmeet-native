@@ -45,7 +45,7 @@ void _open(String? payload, {required bool auto}) {
   if (d['kind'] != 'class-start') return;
   navKey.currentState?.push(MaterialPageRoute(
     fullscreenDialog: true,
-    builder: (_) => ClassAlertScreen(title: '${d['title'] ?? ''}', course: '${d['course'] ?? ''}', link: '${d['link'] ?? ''}', autoJoin: auto),
+    builder: (_) => ClassAlertScreen(title: '${d['title'] ?? ''}', course: '${d['course'] ?? ''}', link: '${d['link'] ?? ''}', meetingId: '${d['meetingId'] ?? ''}', mode: '${d['mode'] ?? 'meet'}', autoJoin: auto),
   ));
 }
 
@@ -68,7 +68,7 @@ Future<Map<String, dynamic>?> consumeLaunchAlert() async {
 // Class-start alerts ask Android to show a full-screen call-style screen over the lock screen. Everything else is a normal notification.
 Future<void> _show(Map<String, dynamic> data) async {
   final start = data['kind'] == 'class-start';
-  final payload = jsonEncode({'kind': data['kind'], 'title': data['body'], 'course': data['course'], 'link': data['link']});
+  final payload = jsonEncode({'kind': data['kind'], 'title': data['body'], 'course': data['course'], 'link': data['link'], 'meetingId': data['meetingId'], 'mode': data['mode']});
   if (start) {
     await _notif.show(
       _callId,
@@ -119,7 +119,7 @@ Future<void> _show(Map<String, dynamic> data) async {
 Future<void> firebaseBackgroundHandler(RemoteMessage m) async {
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   await _initLocal();
-  // Only show the call screen. Meet opens when the person taps Join (after the phone PIN if locked).
+  // Only show the call screen. The class opens when the person taps Join (after the phone PIN if locked).
   await _show(m.data);
 }
 
@@ -141,7 +141,7 @@ class Push {
     final prefs = await SharedPreferences.getInstance();
     FirebaseMessaging.onMessage.listen((m) {
       if (m.data['kind'] == 'class-start') {
-        _open(jsonEncode({'kind': 'class-start', 'title': m.data['body'], 'course': m.data['course'], 'link': m.data['link']}), auto: prefs.getBool('autoOpenMeet') ?? true);
+        _open(jsonEncode({'kind': 'class-start', 'title': m.data['body'], 'course': m.data['course'], 'link': m.data['link'], 'meetingId': m.data['meetingId'], 'mode': m.data['mode']}), auto: prefs.getBool('autoOpenMeet') ?? true);
       } else {
         _show(m.data);
       }

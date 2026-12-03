@@ -10,7 +10,8 @@ import '../util.dart';
 import '../widgets.dart';
 import 'attendance.dart';
 import 'courses.dart';
-import 'create_meeting.dart';
+import 'live_class.dart';
+import 'start_class.dart';
 import 'recordings.dart';
 
 const _tabs = ['Live', 'Upcoming', 'Ended', 'Cancelled'];
@@ -83,7 +84,7 @@ class _HomeState extends State<HomeScreen> {
         padding: const EdgeInsets.fromLTRB(20, 16, 20, 130),
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (p.lecturer) ...[
-            PillButton('Create meeting', bg: C.blue, fg: Colors.white, leading: meetIcon(18), onPressed: p.courses.isEmpty ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CreateMeetingScreen()))),
+            PillButton('Start class now', bg: C.blue, fg: Colors.white, leading: const Icon(Icons.videocam_rounded, size: 20), onPressed: p.courses.isEmpty ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StartClassScreen()))),
             gap(14),
           ],
           if (p.courses.isEmpty) ...[
@@ -150,8 +151,10 @@ class _HomeState extends State<HomeScreen> {
               shape: const StadiumBorder(),
               child: InkWell(
                 customBorder: const StadiumBorder(),
-                onTap: () => launchUrl(Uri.parse(m.link), mode: LaunchMode.externalApplication),
-                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [meetIcon(18), const SizedBox(width: 8), const Text('Join', style: TextStyle(color: C.ink, fontWeight: FontWeight.w700, fontSize: 15))])),
+                onTap: () => m.mode == 'live'
+                    ? Navigator.push(context, MaterialPageRoute(builder: (_) => LiveClassScreen(meetingId: m.id, title: m.title, host: lecturer && m.hostUid == s.user?.uid)))
+                    : launchUrl(Uri.parse(m.link), mode: LaunchMode.externalApplication),
+                child: Padding(padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 12), child: Row(mainAxisSize: MainAxisSize.min, children: [m.mode == 'live' ? const Icon(Icons.videocam_rounded, size: 18, color: C.ink) : meetIcon(18), const SizedBox(width: 8), Text(m.mode == 'live' && lecturer ? 'Rejoin' : 'Join', style: TextStyle(color: C.ink, fontWeight: FontWeight.w700, fontSize: 15))])),
               ),
             )
           else if (active == 'Ended')
