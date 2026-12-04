@@ -6,6 +6,7 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../api.dart';
+import '../config.dart';
 import '../theme.dart';
 
 // GenMeet's own live class room (LiveKit).
@@ -32,6 +33,18 @@ class _LiveClassState extends State<LiveClassScreen> {
   double _pipRight = 16, _pipBottom = 84;
   Timer? _hideTimer;
   final Map<String, String> _hands = {}; // identity -> name, the lecturer sees who raised a hand
+  Map<String, dynamic>? _poll;
+  int? _myVote;
+  bool _pollUi = false;
+  int? _slideLocal; // a student browsing slides on their own (null = follow the lecturer)
+  String _note = '', _lastPrefetch = '';
+  Timer? _noteTimer;
+
+  void _say(String m) {
+    _noteTimer?.cancel();
+    setState(() => _note = m);
+    _noteTimer = Timer(const Duration(seconds: 6), () { if (mounted) setState(() => _note = ''); });
+  }
 
   @override
   void initState() {
@@ -82,13 +95,30 @@ class _LiveClassState extends State<LiveClassScreen> {
       ev.on<RoomDisconnectedEvent>((_) { if (mounted && !_ending) setState(() { _err = 'Disconnected from class.'; _controls = true; }); });
       ev.on<TrackPublishedEvent>((e) { if (_audioOnly && e.publication.kind == TrackType.VIDEO) e.publication.unsubscribe(); });
       ev.on<DataReceivedEvent>((e) {
-        if (!widget.host || e.topic != 'hand') return;
         try {
           final m = jsonDecode(utf8.decode(e.data)) as Map<String, dynamic>;
-          final who = e.participantIdentity;
-          if (mounted) setState(() => m['up'] == true ? _hands[who] = '${m['name'] ?? 'Student'}' : _hands.remove(who));
+          if (e.topic == 'hand' && widget.host) {
+            final who = e.participantIdentity;
+            if (mounted) setState(() => m['up'] == true ? _hands[who] = '${m['name'] ?? 'Student'}' : _hands.remove(who));
+          } else if (e.topic == 'poll' && m['t'] == 'poll' && mounted) {
+            final poll = Map<String, dynamic>.from(m['poll'] as Map);
+            setState(() {
+              _poll = poll;
+              if (!widget.host) { if (poll['status'] == 'open') _myVote = null; _pollUi = true; _controls = true; }
+            });
+          }
         } catch (_) {}
       });
+      // The lecturer let this student speak (or took it back).
+      ev.on<ParticipantPermissionsUpdatedEvent>((e) {
+        if (widget.host || e.participant != _room?.localParticipant || !mounted) return;
+        setState(() { if (e.permissions.canPublish) { _handUp = false; } });
+        if (e.permissions.canPublish) {
+          _say('The lecturer let you speak. Use headphones, then tap the microphone.');
+          _room?.localParticipant?.publishData(utf8.encode(jsonEncode({'up': false, 'name': _room?.localParticipant?.name ?? 'Student'})), reliable: true, topic: 'hand');
+        }
+      });
+      ev.on<ParticipantMetadataUpdatedEvent>((_) { if (mounted) setState(() {}); });
       _room = room;
       _events = ev;
       await room.connect('${d['url']}', '${d['token']}');
@@ -96,6 +126,17 @@ class _LiveClassState extends State<LiveClassScreen> {
         await room.localParticipant?.setMicrophoneEnabled(true);
         await room.localParticipant?.setCameraEnabled(true);
       }
+      try {
+        final r = await api('POST', '/api/live/poll', body: {'action': 'get', 'meetingId': widget.meetingId});
+        if (r['poll'] != null && mounted) {
+          final poll = Map<String, dynamic>.from(r['poll'] as Map);
+          setState(() {
+            _poll = poll;
+            _myVote = r['myVote'] is num ? (r['myVote'] as num).toInt() : null;
+            if (!widget.host && poll['status'] == 'open' && _myVote == null) _pollUi = true;
+          });
+        }
+      } catch (_) {}
     } catch (e) {
       _err = friendly(e);
       _controls = true;
@@ -103,31 +144,63 @@ class _LiveClassState extends State<LiveClassScreen> {
     if (mounted) setState(() => _connecting = false);
   }
 
-  // What to show: the shared screen (if any) and the lecturer's camera. The lecturer's phone camera wins over their main camera.
-  (VideoTrack?, VideoTrack?) _stage() {
+  Map<String, dynamic> _meta() {
     final room = _room;
-    if (room == null || _hostUid.isEmpty) return (null, null);
+    if (room == null) return {};
+    for (final p in room.remoteParticipants.values) {
+      if (p.identity == _hostUid) {
+        try { final m = p.metadata; if (m != null && m.isNotEmpty) return jsonDecode(m) as Map<String, dynamic>; } catch (_) {}
+      }
+    }
+    return {};
+  }
+
+  // What to show: the shared screen, the camera the lecturer chose, and the slide page (if slides are on).
+  (VideoTrack?, VideoTrack?, Map<String, dynamic>?) _stage() {
+    final room = _room;
+    if (room == null || _hostUid.isEmpty) return (null, null, null);
     final all = <Participant<TrackPublication>>[];
     final lp = room.localParticipant;
     if (lp != null) all.add(lp);
     all.addAll(room.remoteParticipants.values);
     final mine = all.where((p) => p.identity == _hostUid || p.identity == '${_hostUid}-cam').toList();
-    mine.sort((a, b) => (b.identity.endsWith('-cam') ? 1 : 0) - (a.identity.endsWith('-cam') ? 1 : 0));
-    VideoTrack? screen, cam;
+    final meta = _meta();
+    VideoTrack? screen, hostCam, phoneCam;
     for (final p in mine) {
+      final isPhone = p.identity.endsWith('-cam');
       for (final pub in p.videoTrackPublications) {
         if (pub.track == null || pub.muted) continue;
         if (pub.source == TrackSource.screenShareVideo) { screen ??= pub.track as VideoTrack; }
-        else if (pub.source == TrackSource.camera) { cam ??= pub.track as VideoTrack; }
+        else if (pub.source == TrackSource.camera) { if (isPhone) { phoneCam ??= pub.track as VideoTrack; } else { hostCam ??= pub.track as VideoTrack; } }
       }
     }
-    return (screen, cam);
+    final pref = meta['cam'];
+    final cam = pref == 'phone' ? phoneCam : pref == 'webcam' ? hostCam : pref == 'off' ? null : (phoneCam ?? hostCam);
+    final slide = meta['slide'] is Map ? Map<String, dynamic>.from(meta['slide'] as Map) : null;
+    return (screen, cam, slide);
   }
 
   Future<void> _toggleMic() async {
     _mic = !_mic;
     await _room?.localParticipant?.setMicrophoneEnabled(_mic);
     if (mounted) setState(() {});
+  }
+
+  Future<void> _studentMic() async {
+    try {
+      final lp = _room?.localParticipant;
+      if (lp == null) return;
+      if (!lp.isMicrophoneEnabled()) await Permission.microphone.request();
+      await lp.setMicrophoneEnabled(!lp.isMicrophoneEnabled());
+      if (mounted) setState(() {});
+    } catch (e) { _say(friendly(e)); }
+  }
+
+  Future<void> _vote(int i) async {
+    try {
+      await api('POST', '/api/live/poll', body: {'action': 'vote', 'meetingId': widget.meetingId, 'pollId': _poll?['id'], 'choice': i});
+      if (mounted) setState(() => _myVote = i);
+    } catch (e) { _say(friendly(e)); }
   }
 
   Future<void> _toggleCam() async {
@@ -191,6 +264,7 @@ class _LiveClassState extends State<LiveClassScreen> {
   @override
   void dispose() {
     _hideTimer?.cancel();
+    _noteTimer?.cancel();
     final room = _room, ev = _events;
     _room = null; _events = null;
     // Shut down off the main flow so a weak phone does not freeze while the camera stops.
@@ -224,14 +298,55 @@ class _LiveClassState extends State<LiveClassScreen> {
     return Row(mainAxisSize: MainAxisSize.min, children: [Icon(Icons.signal_cellular_alt_rounded, size: 16, color: color), const SizedBox(width: 4), Text(label, style: TextStyle(color: color, fontSize: 12))]);
   }
 
+  List<Widget> _pollBody() {
+    final poll = _poll!;
+    final options = (poll['options'] as List).map((e) => '$e').toList();
+    if (poll['status'] == 'open') {
+      if (_myVote == null) {
+        return [for (var i = 0; i < options.length; i++) Padding(padding: const EdgeInsets.only(right: 8, bottom: 8), child: SizedBox(width: double.infinity, child: FilledButton.tonal(style: FilledButton.styleFrom(alignment: Alignment.centerLeft, padding: const EdgeInsets.all(14)), onPressed: () => _vote(i), child: Text(options[i], style: const TextStyle(fontSize: 15)))))];
+      }
+      return [Padding(padding: const EdgeInsets.only(right: 8), child: Text('Thanks, your vote is in: ${options[_myVote!]}. Results appear when the lecturer closes the poll.', style: const TextStyle(color: Colors.white70)))];
+    }
+    final counts = ((poll['counts'] as List?) ?? []).map((e) => (e as num).toInt()).toList();
+    final total = counts.fold<int>(0, (a, b) => a + b);
+    return [
+      for (var i = 0; i < options.length; i++)
+        Padding(
+          padding: const EdgeInsets.only(right: 8, bottom: 8),
+          child: ClipRRect(
+            borderRadius: BorderRadius.circular(12),
+            child: Stack(children: [
+              Container(height: 44, color: const Color(0xFF26262C)),
+              FractionallySizedBox(alignment: Alignment.centerLeft, widthFactor: total == 0 ? 0 : (i < counts.length ? counts[i] : 0) / total, child: Container(height: 44, color: const Color(0x662A5BFF))),
+              Container(height: 44, padding: const EdgeInsets.symmetric(horizontal: 14), alignment: Alignment.centerLeft, decoration: _myVote == i ? BoxDecoration(border: Border.all(color: Colors.greenAccent, width: 2), borderRadius: BorderRadius.circular(12)) : null, child: Row(children: [Expanded(child: Text(options[i])), Text(total == 0 ? '0%' : '${((i < counts.length ? counts[i] : 0) * 100 / total).round()}%', style: const TextStyle(fontWeight: FontWeight.w700))])),
+            ]),
+          ),
+        ),
+    ];
+  }
+
   @override
   Widget build(BuildContext context) {
-    final (screen, cam) = _stage();
-    final main = screen ?? cam;
+    final (screen, cam, slide) = _stage();
+    final main = slide != null ? null : (screen ?? cam);
     final cover = _fitCover ?? (screen == null);
+    final slideId = slide?['id'] as String?;
+    final slideTotal = (slide?['t'] as num?)?.toInt() ?? 0;
+    final slideLead = (slide?['n'] as num?)?.toInt() ?? 1;
+    final slideN = widget.host ? slideLead : (_slideLocal ?? slideLead);
+    if (slideId != null) {
+      final key = '$slideId-$slideN';
+      if (_lastPrefetch != key) {
+        _lastPrefetch = key;
+        for (var k = 1; k <= 2; k++) { if (slideN + k <= slideTotal) precacheImage(NetworkImage('$apiBase/api/live/slide/$slideId/${slideN + k}'), context).catchError((_) {}); }
+      }
+    }
+    final canSpeak = !widget.host && (_room?.localParticipant?.permissions.canPublish ?? false);
+    final micOn = _room?.localParticipant?.isMicrophoneEnabled() ?? false;
     final watching = (_room?.remoteParticipants.values.where((p) => p.identity != _hostUid && !p.identity.endsWith('-cam')).length ?? 0);
     final showBar = _controls || _err.isNotEmpty;
     final showVideo = main != null && (!_audioOnly || widget.host);
+    final needVote = !widget.host && _poll != null && _poll!['status'] == 'open' && _myVote == null;
     final waitText = _err.isNotEmpty ? '' : _ending ? 'Leaving…' : _connecting ? 'Joining class…' : (widget.host ? 'Starting camera…' : 'Waiting for the lecturer…');
     return PopScope(
       canPop: false,
@@ -242,12 +357,17 @@ class _LiveClassState extends State<LiveClassScreen> {
           behavior: HitTestBehavior.opaque,
           onTap: _tap,
           child: Stack(fit: StackFit.expand, children: [
-            if (showVideo)
+            if (slideId != null)
+              InteractiveViewer(
+                key: ValueKey('$slideId-$slideN'), minScale: 1, maxScale: 4,
+                child: Container(color: Colors.white, alignment: Alignment.center, child: Image.network('$apiBase/api/live/slide/$slideId/$slideN', fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Text('Loading slide…', style: TextStyle(color: Colors.black54)))),
+              )
+            else if (showVideo)
               VideoTrackRenderer(main!, fit: cover ? VideoViewFit.cover : VideoViewFit.contain, mirrorMode: VideoViewMirrorMode.off)
             else
               Center(child: Text(_audioOnly && !widget.host ? 'Audio only. Video is off to save data.' : waitText, style: const TextStyle(color: Colors.white70, fontSize: 18))),
             // Lecturer camera as a small movable window when a screen is being shared.
-            if (screen != null && cam != null && !_audioOnly)
+            if ((screen != null || slideId != null) && cam != null && !_audioOnly)
               Positioned(
                 right: _pipRight, bottom: _pipBottom,
                 child: GestureDetector(
@@ -260,6 +380,55 @@ class _LiveClassState extends State<LiveClassScreen> {
                   ),
                 ),
               ),
+            // Slide pages: students can look back on their own, then return to the lecturer.
+            if (slideId != null)
+              Positioned(
+                top: 54, left: 0, right: 0,
+                child: Center(child: Container(
+                  padding: const EdgeInsets.symmetric(horizontal: 6),
+                  decoration: BoxDecoration(color: const Color(0xCC1C1C21), borderRadius: BorderRadius.circular(999)),
+                  child: Row(mainAxisSize: MainAxisSize.min, children: [
+                    if (!widget.host) IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.chevron_left_rounded), onPressed: () => setState(() { final n = (slideN - 1).clamp(1, slideTotal); _slideLocal = n == slideLead ? null : n; })),
+                    Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text('$slideN / $slideTotal', style: const TextStyle(fontSize: 13))),
+                    if (!widget.host) IconButton(visualDensity: VisualDensity.compact, icon: const Icon(Icons.chevron_right_rounded), onPressed: () => setState(() { final n = (slideN + 1).clamp(1, slideTotal); _slideLocal = n == slideLead ? null : n; })),
+                    if (!widget.host && _slideLocal != null) TextButton(onPressed: () => setState(() => _slideLocal = null), child: const Text('Back to lecturer')),
+                  ]),
+                )),
+              ),
+            // Poll: a card that can be hidden, and a floating button that brings it back.
+            if (!widget.host && _poll != null && _pollUi)
+              Center(child: ConstrainedBox(
+                constraints: BoxConstraints(maxWidth: 440, maxHeight: MediaQuery.of(context).size.height * 0.72),
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 12),
+                  padding: const EdgeInsets.fromLTRB(16, 8, 8, 14),
+                  decoration: BoxDecoration(color: const Color(0xF51C1C21), borderRadius: BorderRadius.circular(22), border: Border.all(color: Colors.white24)),
+                  child: SingleChildScrollView(child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                    Row(children: [
+                      Text(_poll!['status'] == 'open' ? 'Quick poll' : 'Poll results', style: const TextStyle(color: Colors.white70, fontSize: 13)),
+                      const Spacer(),
+                      IconButton(icon: const Icon(Icons.close_rounded, size: 20), onPressed: () => setState(() => _pollUi = false), tooltip: 'Hide'),
+                    ]),
+                    Padding(padding: const EdgeInsets.only(right: 8, bottom: 10), child: Text('${_poll!['q']}', style: const TextStyle(fontSize: 17, fontWeight: FontWeight.w600))),
+                    ..._pollBody(),
+                  ])),
+                ),
+              )),
+            if (!widget.host && _poll != null && !_pollUi)
+              Positioned(
+                left: 16, bottom: 84,
+                child: Stack(clipBehavior: Clip.none, children: [
+                  FilledButton.icon(
+                    style: FilledButton.styleFrom(backgroundColor: C.blue, foregroundColor: Colors.white),
+                    onPressed: () => setState(() => _pollUi = true),
+                    icon: const Icon(Icons.bar_chart_rounded, size: 20),
+                    label: Text(needVote ? 'Vote' : 'Poll'),
+                  ),
+                  if (needVote) Positioned(top: -3, right: -3, child: Container(width: 12, height: 12, decoration: BoxDecoration(color: Colors.amber, shape: BoxShape.circle, border: Border.all(color: Colors.black, width: 2)))),
+                ]),
+              ),
+            if (_note.isNotEmpty)
+              Positioned(bottom: 84, left: 0, right: 0, child: Center(child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), margin: const EdgeInsets.symmetric(horizontal: 24), decoration: BoxDecoration(color: const Color(0xF21C1C21), borderRadius: BorderRadius.circular(14)), child: Text(_note, textAlign: TextAlign.center, style: const TextStyle(color: Colors.amber))))),
             // Top bar
             AnimatedPositioned(
               duration: const Duration(milliseconds: 200),
@@ -303,6 +472,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                   const SizedBox(width: 14),
                   _round(Icons.call_end_rounded, () => _leave(end: true), bg: C.red),
                 ] else ...[
+                  if (canSpeak) ...[_round(micOn ? Icons.mic_rounded : Icons.mic_off_rounded, _studentMic, on: !micOn), const SizedBox(width: 14)],
                   _round(Icons.front_hand_rounded, _toggleHand, on: !_handUp),
                   const SizedBox(width: 14),
                   _round(_audioOnly ? Icons.videocam_off_rounded : Icons.headphones_rounded, _toggleAudioOnly, on: !_audioOnly),

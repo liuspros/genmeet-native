@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
@@ -19,8 +20,22 @@ class CameraModeScreen extends StatefulWidget {
 
 class _CameraModeState extends State<CameraModeScreen> {
   Room? _room;
-  bool _busy = false, _live = false, _back = true;
+  bool _busy = false, _live = false, _back = true, _paused = false;
   String _err = '', _title = '';
+  EventsListener<RoomEvent>? _ev;
+
+  // The computer is in charge: it can pause, resume, restart or stop this phone camera.
+  Future<void> _command(String c) async {
+    final lp = _room?.localParticipant;
+    if (lp == null) return;
+    try {
+      if (c == 'pause') { await lp.setCameraEnabled(false); _paused = true; }
+      else if (c == 'resume') { await lp.setCameraEnabled(true); _paused = false; }
+      else if (c == 'restart') { await lp.setCameraEnabled(false); await Future.delayed(const Duration(milliseconds: 500)); await lp.setCameraEnabled(true); _paused = false; }
+      else if (c == 'stop') { _stop(); return; }
+    } catch (_) {}
+    if (mounted) setState(() {});
+  }
 
   Future<void> _start(String meetingId, String title) async {
     setState(() { _busy = true; _err = ''; });
@@ -36,7 +51,13 @@ class _CameraModeState extends State<CameraModeScreen> {
         ),
       );
       _room = room;
-      await room.connect('${d['url']}', '${d['token']}');
+      _ev = room.createListener();
+      _ev!.on<DataReceivedEvent>((e) {
+        if (e.topic != 'cmd') return;
+        try { _command('${(jsonDecode(utf8.decode(e.data)) as Map)['c']}'); } catch (_) {}
+      });
+      // This phone only sends video: it does not need to receive anyone else's.
+      await room.connect('${d['url']}', '${d['token']}', connectOptions: const ConnectOptions(autoSubscribe: false));
       await room.localParticipant?.setCameraEnabled(true);
       SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
       WakelockPlus.enable();
@@ -55,9 +76,10 @@ class _CameraModeState extends State<CameraModeScreen> {
   }
 
   void _shutdown() {
-    final room = _room;
-    _room = null;
+    final room = _room, ev = _ev;
+    _room = null; _ev = null;
     Future(() async {
+      try { await ev?.dispose(); } catch (_) {}
       try { await room?.disconnect(); } catch (_) {}
       try { await room?.dispose(); } catch (_) {}
     });
@@ -84,7 +106,7 @@ class _CameraModeState extends State<CameraModeScreen> {
         backgroundColor: Colors.black,
         body: Stack(fit: StackFit.expand, children: [
           if (track is VideoTrack) VideoTrackRenderer(track, fit: VideoViewFit.cover) else const Center(child: Text('Starting camera…', style: TextStyle(color: Colors.white70))),
-          Positioned(top: 14, left: 20, child: Text('Phone camera · $_title', style: const TextStyle(color: Colors.white70))),
+          Positioned(top: 14, left: 20, child: Text(_paused ? 'Phone camera paused by your computer · $_title' : 'Phone camera · $_title', style: const TextStyle(color: Colors.white70))),
           Positioned(
             bottom: 18, left: 0, right: 0,
             child: Row(mainAxisAlignment: MainAxisAlignment.center, children: [
