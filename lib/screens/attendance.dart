@@ -49,10 +49,11 @@ class _AttendanceState extends State<AttendanceScreen> {
   Future<void> _sync() async {
     setState(() { syncing = true; err = ''; info = ''; });
     try {
-      final t = await meetToken();
+      final live = widget.meeting.mode == 'live';
+      final t = live ? '' : await meetToken();
       if (t == null) throw Exception('Google sign-in was cancelled.');
-      final d = await api('POST', '/api/attendance', body: {'meetingId': widget.meeting.id, 'googleToken': t});
-      info = 'Pulled from ${d['conferences']} Meet session(s). ${d['unmatched']} guest(s) could not be matched.';
+      final d = await api('POST', '/api/attendance', body: {'meetingId': widget.meeting.id, if (!live) 'googleToken': t});
+      info = live ? 'Updated from who joined the live class. ${d['unmatched']} unknown account(s).' : 'Pulled from ${d['conferences']} Meet session(s). ${d['unmatched']} guest(s) could not be matched.';
       await _load();
     } catch (e) { err = friendly(e); }
     if (mounted) setState(() => syncing = false);

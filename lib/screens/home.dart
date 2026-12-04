@@ -12,6 +12,7 @@ import 'attendance.dart';
 import 'courses.dart';
 import 'live_class.dart';
 import 'start_class.dart';
+import 'camera_mode.dart';
 import 'recordings.dart';
 
 const _tabs = ['Live', 'Upcoming', 'Ended', 'Cancelled'];
@@ -85,6 +86,8 @@ class _HomeState extends State<HomeScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [
           if (p.lecturer) ...[
             PillButton('Start class now', bg: C.blue, fg: Colors.white, leading: const Icon(Icons.videocam_rounded, size: 20), onPressed: p.courses.isEmpty ? null : () => Navigator.push(context, MaterialPageRoute(builder: (_) => const StartClassScreen()))),
+            gap(10),
+            PillButton('Use phone as camera', bg: C.card2, fg: Colors.white, leading: const Icon(Icons.phone_android_rounded, size: 20), onPressed: () => Navigator.push(context, MaterialPageRoute(builder: (_) => const CameraModeScreen()))),
             gap(14),
           ],
           if (p.courses.isEmpty) ...[
