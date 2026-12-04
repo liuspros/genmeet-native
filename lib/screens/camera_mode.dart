@@ -101,7 +101,7 @@ class _CameraModeState extends State<CameraModeScreen> {
   @override
   Widget build(BuildContext context) {
     if (_live) {
-      final track = _room?.localParticipant?.videoTrackPublications.firstOrNull?.track;
+      final Object? track = _room?.localParticipant?.videoTrackPublications.firstOrNull?.track;
       return Scaffold(
         backgroundColor: Colors.black,
         body: Stack(fit: StackFit.expand, children: [
@@ -120,8 +120,8 @@ class _CameraModeState extends State<CameraModeScreen> {
     }
     final s = AppScope.of(context);
     final me = s.user?.uid;
-    final now = DateTime.now().millisecondsSinceEpoch;
-    final mine = s.meetings.where((m) => m.mode == 'live' && m.hostUid == me && !m.cancelled && m.status != 'ended' && m.end > now).toList();
+    final now = DateTime.now();
+    final mine = s.meetings.where((m) => m.mode == 'live' && m.hostUid == me && !m.cancelled && m.status != 'ended' && m.end.isAfter(now)).toList();
     return Scaffold(
       body: ListView(padding: EdgeInsets.zero, children: [
         HeroCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
