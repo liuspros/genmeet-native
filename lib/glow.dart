@@ -3,7 +3,7 @@ import 'dart:math' as math;
 import 'package:flutter/material.dart';
 
 // Screen-edge glow: a thin neon border with soft light spreading inward. The middle is empty and lets every tap through.
-//   Glow.once()        the 4 second welcome glow (app start)
+//   Glow.once()        a 4 second glow (not used at app start any more)
 //   Glow.pulse()       a short glow (tapping a message box)
 //   Glow.hold(id) / Glow.release(id)   stays on until released (joining a live class)
 class Glow {
@@ -33,7 +33,6 @@ class _GlowHostState extends State<GlowHost> with TickerProviderStateMixin {
   void initState() {
     super.initState();
     Glow.changes.addListener(_evaluate);
-    Glow.once(); // app start
   }
 
   void _evaluate() {
