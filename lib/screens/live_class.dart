@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../api.dart';
 import '../config.dart';
+import '../glow.dart';
 import '../theme.dart';
 
 // GenMeet's own live class room (LiveKit).
@@ -78,6 +79,7 @@ class _LiveClassState extends State<LiveClassScreen> {
   }
 
   Future<void> _connect() async {
+    Glow.hold('join'); // the screen-edge glow stays on until we are in the class
     setState(() { _connecting = true; _err = ''; });
     try {
       await _permissions();
@@ -149,6 +151,7 @@ class _LiveClassState extends State<LiveClassScreen> {
       _err = friendly(e);
       _controls = true;
     }
+    Glow.release('join');
     if (mounted) setState(() => _connecting = false);
   }
 
@@ -302,6 +305,7 @@ class _LiveClassState extends State<LiveClassScreen> {
 
   @override
   void dispose() {
+    Glow.release('join');
     _hideTimer?.cancel();
     _noteTimer?.cancel();
     final room = _room, ev = _events;

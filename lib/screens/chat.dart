@@ -1,3 +1,4 @@
+import '../glow.dart';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter/material.dart';
 import 'package:url_launcher/url_launcher.dart';
@@ -18,6 +19,21 @@ class ChatScreen extends StatefulWidget {
 class _ChatState extends State<ChatScreen> {
   final text = TextEditingController();
   final scroll = ScrollController();
+  final _focus = FocusNode();
+
+  @override
+  void initState() {
+    super.initState();
+    _focus.addListener(() { if (_focus.hasFocus) Glow.pulse(); }); // screen-edge glow when the message box is tapped
+  }
+
+  @override
+  void dispose() {
+    _focus.dispose();
+    text.dispose();
+    scroll.dispose();
+    super.dispose();
+  }
 
   Future<void> _send(AppState s) async {
     final v = text.text.trim();
@@ -79,7 +95,7 @@ class _ChatState extends State<ChatScreen> {
           child: Padding(
             padding: const EdgeInsets.fromLTRB(20, 6, 20, 12),
             child: Row(children: [
-              Expanded(child: TextField(controller: text, decoration: const InputDecoration(hintText: 'Message'), onSubmitted: (_) => _send(s))),
+              Expanded(child: TextField(controller: text, focusNode: _focus, decoration: const InputDecoration(hintText: 'Message'), onSubmitted: (_) => _send(s))),
               const SizedBox(width: 10),
               SizedBox(width: 56, height: 56, child: FilledButton(onPressed: () => _send(s), style: FilledButton.styleFrom(backgroundColor: C.blue, shape: const CircleBorder(), padding: EdgeInsets.zero), child: const Icon(Icons.arrow_upward_rounded))),
             ]),

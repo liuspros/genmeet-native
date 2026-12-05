@@ -1,3 +1,4 @@
+import 'glow.dart';
 import 'package:firebase_auth/firebase_auth.dart';
 import 'package:firebase_core/firebase_core.dart';
 import 'package:firebase_messaging/firebase_messaging.dart';
@@ -42,7 +43,7 @@ class GenMeetApp extends StatelessWidget {
           builder: (context, child) => AnnotatedRegion<SystemUiOverlayStyle>(
             // White hero cards sit under the status bar, so its icons are dark. The blue splash and alert use light icons.
             value: const SystemUiOverlayStyle(statusBarColor: Colors.transparent, statusBarIconBrightness: Brightness.dark, statusBarBrightness: Brightness.light, systemNavigationBarColor: Colors.transparent, systemNavigationBarIconBrightness: Brightness.light),
-            child: child!,
+            child: GlowHost(child: child!),
           ),
           home: alert == null
               ? const Root()
