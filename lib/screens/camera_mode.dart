@@ -42,12 +42,14 @@ class _CameraModeState extends State<CameraModeScreen> {
     try {
       await <Permission>[Permission.camera, Permission.bluetoothConnect].request();
       final d = await api('POST', '/api/live/token', body: {'meetingId': meetingId, 'role': 'camera'});
+      final hd = d['quality'] == 'hd';
       final room = Room(
         roomOptions: RoomOptions(
           adaptiveStream: false,
           dynacast: true,
-          defaultCameraCaptureOptions: const CameraCaptureOptions(params: VideoParametersPresets.h540_169, cameraPosition: CameraPosition.back),
-          defaultVideoPublishOptions: VideoPublishOptions(simulcast: false, videoEncoding: const VideoEncoding(maxBitrate: 800000, maxFramerate: 24)),
+          defaultCameraCaptureOptions: CameraCaptureOptions(params: hd ? VideoParametersPresets.h720_169 : VideoParametersPresets.h540_169, cameraPosition: CameraPosition.back),
+          // Several qualities, so students on weak data can pick a smaller picture of the phone camera too.
+          defaultVideoPublishOptions: VideoPublishOptions(simulcast: true, videoEncoding: hd ? const VideoEncoding(maxBitrate: 1700000, maxFramerate: 24) : const VideoEncoding(maxBitrate: 800000, maxFramerate: 24), videoSimulcastLayers: hd ? [VideoParametersPresets.h216_169, VideoParametersPresets.h540_169] : [VideoParametersPresets.h216_169, VideoParametersPresets.h360_169]),
         ),
       );
       _room = room;

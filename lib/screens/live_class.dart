@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../api.dart';
 import '../config.dart';
@@ -28,7 +29,9 @@ class _LiveClassState extends State<LiveClassScreen> {
   EventsListener<RoomEvent>? _events;
   String _err = '', _hostUid = '';
   bool _connecting = true, _reconnecting = false, _mic = true, _cam = true, _ending = false;
-  bool _audioOnly = false, _controls = true, _backCamera = false, _handUp = false;
+  String _quality = 'auto'; // what this student receives: auto, data, standard, hd or audio
+  bool get _audioOnly => _quality == 'audio';
+  bool _controls = true, _backCamera = false, _handUp = false;
   bool? _fitCover; // null = automatic (cover for the camera, contain for shared screens)
   double _pipRight = 16, _pipBottom = 84;
   Timer? _hideTimer;
@@ -52,6 +55,7 @@ class _LiveClassState extends State<LiveClassScreen> {
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     WakelockPlus.enable();
+    SharedPreferences.getInstance().then((sp) { final q = sp.getString('gm_quality'); if (q != null && mounted) setState(() => _quality = q); }).catchError((_) {});
     _connect();
     _autoHide();
   }
@@ -85,7 +89,7 @@ class _LiveClassState extends State<LiveClassScreen> {
           dynacast: true,
           // Light on weak phones and on students' data: 540p, 24 fps, one quality layer.
           defaultCameraCaptureOptions: const CameraCaptureOptions(params: VideoParametersPresets.h540_169),
-          defaultVideoPublishOptions: VideoPublishOptions(simulcast: false, videoEncoding: const VideoEncoding(maxBitrate: 800000, maxFramerate: 24)),
+          defaultVideoPublishOptions: VideoPublishOptions(simulcast: true, videoEncoding: const VideoEncoding(maxBitrate: 800000, maxFramerate: 24), videoSimulcastLayers: [VideoParametersPresets.h216_169, VideoParametersPresets.h360_169]),
         ),
       );
       room.addListener(() { if (mounted) setState(() {}); });
@@ -93,7 +97,8 @@ class _LiveClassState extends State<LiveClassScreen> {
       ev.on<RoomReconnectingEvent>((_) { if (mounted) setState(() => _reconnecting = true); });
       ev.on<RoomReconnectedEvent>((_) { if (mounted) setState(() => _reconnecting = false); });
       ev.on<RoomDisconnectedEvent>((_) { if (mounted && !_ending) setState(() { _err = 'Disconnected from class.'; _controls = true; }); });
-      ev.on<TrackPublishedEvent>((e) { if (_audioOnly && e.publication.kind == TrackType.VIDEO) e.publication.unsubscribe(); });
+      ev.on<TrackPublishedEvent>((_) => _applyQuality());
+      ev.on<TrackSubscribedEvent>((_) => _applyQuality());
       ev.on<DataReceivedEvent>((e) {
         try {
           final m = jsonDecode(utf8.decode(e.data)) as Map<String, dynamic>;
@@ -125,6 +130,9 @@ class _LiveClassState extends State<LiveClassScreen> {
       if (widget.host) {
         await room.localParticipant?.setMicrophoneEnabled(true);
         await room.localParticipant?.setCameraEnabled(true);
+        room.localParticipant?.setMetadata(jsonEncode({'cam': 'webcam', 'q': 'std'}));
+      } else {
+        _applyQuality();
       }
       try {
         final r = await api('POST', '/api/live/poll', body: {'action': 'get', 'meetingId': widget.meetingId});
@@ -224,18 +232,49 @@ class _LiveClassState extends State<LiveClassScreen> {
     if (mounted) setState(() {});
   }
 
-  // Audio only: keep the lecturer's voice, stop receiving video. Saves a lot of data on weak networks.
-  Future<void> _toggleAudioOnly() async {
-    _audioOnly = !_audioOnly;
+  // Student quality: Auto lets the app decide. Data saver, Standard and HD ask for that picture size. Audio only stops the video.
+  Future<void> _applyQuality() async {
     final room = _room;
-    if (room != null) {
-      for (final p in room.remoteParticipants.values) {
-        for (final pub in p.videoTrackPublications) {
-          try { _audioOnly ? await pub.unsubscribe() : await pub.subscribe(); } catch (_) {}
-        }
+    if (room == null || widget.host || !mounted) return;
+    final hd = _meta()['q'] == 'hd';
+    VideoQuality? target;
+    switch (_quality) {
+      case 'data': target = VideoQuality.LOW; break;
+      case 'standard': target = hd ? VideoQuality.MEDIUM : VideoQuality.HIGH; break;
+      case 'hd': target = VideoQuality.HIGH; break;
+    }
+    final mq = MediaQuery.of(context);
+    final dims = VideoDimensions((mq.size.width * mq.devicePixelRatio).round(), (mq.size.height * mq.devicePixelRatio).round());
+    for (final p in room.remoteParticipants.values) {
+      for (final pub in p.videoTrackPublications) {
+        try {
+          if (_quality == 'audio') { await pub.unsubscribe(); continue; }
+          await pub.subscribe();
+          if (target == null) { await pub.setVideoDimensions(dims); } else { await pub.setVideoQuality(target); }
+        } catch (_) {}
       }
     }
-    if (mounted) setState(() {});
+  }
+
+  Future<void> _pickQuality() async {
+    final hd = _meta()['q'] == 'hd';
+    final options = <(String, String)>[('auto', 'Auto'), ('data', 'Data saver'), ('standard', 'Standard'), if (hd) ('hd', 'HD'), ('audio', 'Audio only')];
+    final pick = await showDialog<String>(
+      context: context,
+      builder: (c) => SimpleDialog(
+        backgroundColor: C.card2,
+        title: const Text('Video quality'),
+        children: [
+          for (final o in options)
+            SimpleDialogOption(onPressed: () => Navigator.pop(c, o.$1), child: Row(children: [Expanded(child: Text(o.$2, style: TextStyle(fontSize: 16, fontWeight: _quality == o.$1 ? FontWeight.w700 : FontWeight.w400))), if (_quality == o.$1) const Icon(Icons.check_rounded, size: 20)])),
+          if (_quality == 'auto') const Padding(padding: EdgeInsets.fromLTRB(24, 8, 24, 4), child: Text('Auto picks the best picture your connection can handle.', style: TextStyle(color: Colors.white60, fontSize: 13))),
+        ],
+      ),
+    );
+    if (pick == null || !mounted) return;
+    setState(() => _quality = pick);
+    SharedPreferences.getInstance().then((sp) => sp.setString('gm_quality', pick)).catchError((_) => true);
+    _applyQuality();
   }
 
   Future<void> _leave({bool end = false}) async {
@@ -475,7 +514,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                   if (canSpeak) ...[_round(micOn ? Icons.mic_rounded : Icons.mic_off_rounded, _studentMic, on: !micOn), const SizedBox(width: 14)],
                   _round(Icons.front_hand_rounded, _toggleHand, on: !_handUp),
                   const SizedBox(width: 14),
-                  _round(_audioOnly ? Icons.videocam_off_rounded : Icons.headphones_rounded, _toggleAudioOnly, on: !_audioOnly),
+                  _round(Icons.tune_rounded, _pickQuality, on: _quality == 'auto'),
                   const SizedBox(width: 14),
                   _round(cover ? Icons.fit_screen_rounded : Icons.crop_free_rounded, () => setState(() => _fitCover = !cover)),
                   const SizedBox(width: 14),
