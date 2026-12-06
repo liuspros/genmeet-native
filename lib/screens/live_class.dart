@@ -9,6 +9,8 @@ import 'package:wakelock_plus/wakelock_plus.dart';
 import '../api.dart';
 import '../config.dart';
 import '../glow.dart';
+import '../logos.dart';
+import '../pip.dart';
 import '../theme.dart';
 
 // GenMeet's own live class room (LiveKit).
@@ -50,12 +52,22 @@ class _LiveClassState extends State<LiveClassScreen> {
     _noteTimer = Timer(const Duration(seconds: 6), () { if (mounted) setState(() => _note = ''); });
   }
 
+  void _onPip() { if (mounted) setState(() {}); }
+
+  // Back arrow: keep the class playing in a floating window and go to another app.
+  Future<void> _minimize() async {
+    final ok = await Pip.enter();
+    if (!ok && mounted) _say('Picture in picture is not available on this phone.');
+  }
+
   @override
   void initState() {
     super.initState();
     SystemChrome.setPreferredOrientations([DeviceOrientation.landscapeLeft, DeviceOrientation.landscapeRight]);
     SystemChrome.setEnabledSystemUIMode(SystemUiMode.immersiveSticky);
     WakelockPlus.enable();
+    Pip.setReady(true); // leaving the app floats the class
+    Pip.inPip.addListener(_onPip);
     SharedPreferences.getInstance().then((sp) { final q = sp.getString('gm_quality'); if (q != null && mounted) setState(() => _quality = q); }).catchError((_) {});
     _connect();
     _autoHide();
@@ -305,6 +317,8 @@ class _LiveClassState extends State<LiveClassScreen> {
 
   @override
   void dispose() {
+    Pip.setReady(false);
+    Pip.inPip.removeListener(_onPip);
     Glow.release('join');
     _hideTimer?.cancel();
     _noteTimer?.cancel();
@@ -387,7 +401,8 @@ class _LiveClassState extends State<LiveClassScreen> {
     final canSpeak = !widget.host && (_room?.localParticipant?.permissions.canPublish ?? false);
     final micOn = _room?.localParticipant?.isMicrophoneEnabled() ?? false;
     final watching = (_room?.remoteParticipants.values.where((p) => p.identity != _hostUid && !p.identity.endsWith('-cam')).length ?? 0);
-    final showBar = _controls || _err.isNotEmpty;
+    final inPip = Pip.inPip.value; // in the floating window: video only
+    final showBar = (_controls || _err.isNotEmpty) && !inPip;
     final showVideo = main != null && (!_audioOnly || widget.host);
     final needVote = !widget.host && _poll != null && _poll!['status'] == 'open' && _myVote == null;
     final waitText = _err.isNotEmpty ? '' : _ending ? 'Leaving…' : _connecting ? 'Joining class…' : (widget.host ? 'Starting camera…' : 'Waiting for the lecturer…');
@@ -410,7 +425,7 @@ class _LiveClassState extends State<LiveClassScreen> {
             else
               Center(child: Text(_audioOnly && !widget.host ? 'Audio only. Video is off to save data.' : waitText, style: const TextStyle(color: Colors.white70, fontSize: 18))),
             // Lecturer camera as a small movable window when a screen is being shared.
-            if ((screen != null || slideId != null) && cam != null && !_audioOnly)
+            if (!inPip && (screen != null || slideId != null) && cam != null && !_audioOnly)
               Positioned(
                 right: _pipRight, bottom: _pipBottom,
                 child: GestureDetector(
@@ -424,7 +439,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                 ),
               ),
             // Slide pages: students can look back on their own, then return to the lecturer.
-            if (slideId != null)
+            if (!inPip && slideId != null)
               Positioned(
                 top: 54, left: 0, right: 0,
                 child: Center(child: Container(
@@ -439,7 +454,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                 )),
               ),
             // Poll: a card that can be hidden, and a floating button that brings it back.
-            if (!widget.host && _poll != null && _pollUi)
+            if (!inPip && !widget.host && _poll != null && _pollUi)
               Center(child: ConstrainedBox(
                 constraints: BoxConstraints(maxWidth: 440, maxHeight: MediaQuery.of(context).size.height * 0.72),
                 child: Container(
@@ -457,7 +472,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                   ])),
                 ),
               )),
-            if (!widget.host && _poll != null && !_pollUi)
+            if (!inPip && !widget.host && _poll != null && !_pollUi)
               Positioned(
                 left: 16, bottom: 84,
                 child: Stack(clipBehavior: Clip.none, children: [
@@ -470,7 +485,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                   if (needVote) Positioned(top: -3, right: -3, child: Container(width: 12, height: 12, decoration: BoxDecoration(color: Colors.amber, shape: BoxShape.circle, border: Border.all(color: Colors.black, width: 2)))),
                 ]),
               ),
-            if (_note.isNotEmpty)
+            if (!inPip && _note.isNotEmpty)
               Positioned(bottom: 84, left: 0, right: 0, child: Center(child: Container(padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10), margin: const EdgeInsets.symmetric(horizontal: 24), decoration: BoxDecoration(color: const Color(0xF21C1C21), borderRadius: BorderRadius.circular(14)), child: Text(_note, textAlign: TextAlign.center, style: const TextStyle(color: Colors.amber))))),
             // Top bar
             AnimatedPositioned(
@@ -480,6 +495,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                 decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xAA000000), Color(0x00000000)])),
                 child: Row(children: [
+                  GestureDetector(onTap: _minimize, child: Container(width: 36, height: 36, margin: const EdgeInsets.only(right: 12), decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle), child: const Icon(Icons.arrow_back_rounded, size: 20))),
                   Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(999)), child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
                   const SizedBox(width: 12),
                   Expanded(child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
@@ -487,6 +503,8 @@ class _LiveClassState extends State<LiveClassScreen> {
                   const SizedBox(width: 12),
                   if (widget.host) Text('$watching watching', style: const TextStyle(color: Colors.white70)),
                   if (widget.host && _hands.isNotEmpty) ...[const SizedBox(width: 12), Text('✋ ${_hands.values.join(', ')}', style: const TextStyle(color: Colors.amber))],
+                  const SizedBox(width: 12),
+                  ClipRRect(borderRadius: BorderRadius.circular(8), child: appMark(28)),
                 ]),
               ),
             ),
@@ -513,6 +531,8 @@ class _LiveClassState extends State<LiveClassScreen> {
                   const SizedBox(width: 14),
                   _round(Icons.cameraswitch_rounded, _flip),
                   const SizedBox(width: 14),
+                  _round(Icons.picture_in_picture_alt_rounded, _minimize),
+                  const SizedBox(width: 14),
                   _round(Icons.call_end_rounded, () => _leave(end: true), bg: C.red),
                 ] else ...[
                   if (canSpeak) ...[_round(micOn ? Icons.mic_rounded : Icons.mic_off_rounded, _studentMic, on: !micOn), const SizedBox(width: 14)],
@@ -521,6 +541,8 @@ class _LiveClassState extends State<LiveClassScreen> {
                   _round(Icons.tune_rounded, _pickQuality, on: _quality == 'auto'),
                   const SizedBox(width: 14),
                   _round(cover ? Icons.fit_screen_rounded : Icons.crop_free_rounded, () => setState(() => _fitCover = !cover)),
+                  const SizedBox(width: 14),
+                  _round(Icons.picture_in_picture_alt_rounded, _minimize),
                   const SizedBox(width: 14),
                   _round(Icons.logout_rounded, () => _leave(), bg: C.red),
                 ],
