@@ -144,7 +144,7 @@ class _LiveClassState extends State<LiveClassScreen> {
       if (widget.host) {
         await room.localParticipant?.setMicrophoneEnabled(true);
         await room.localParticipant?.setCameraEnabled(true);
-        room.localParticipant?.setMetadata(jsonEncode({'cam': 'webcam', 'q': 'std'}));
+        room.localParticipant?.setMetadata(jsonEncode({'cam': 'webcam', 'q': 'std', 'mirror': true}));
       } else {
         _applyQuality();
       }
@@ -401,6 +401,7 @@ class _LiveClassState extends State<LiveClassScreen> {
     final canSpeak = !widget.host && (_room?.localParticipant?.permissions.canPublish ?? false);
     final micOn = _room?.localParticipant?.isMicrophoneEnabled() ?? false;
     final watching = (_room?.remoteParticipants.values.where((p) => p.identity != _hostUid && !p.identity.endsWith('-cam')).length ?? 0);
+    final mirror = widget.host ? true : _meta()['mirror'] == true;
     final inPip = Pip.inPip.value; // in the floating window: video only
     final showBar = (_controls || _err.isNotEmpty) && !inPip;
     final showVideo = main != null && (!_audioOnly || widget.host);
@@ -421,7 +422,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                 child: Container(color: Colors.white, alignment: Alignment.center, child: Image.network('$apiBase/api/live/slide/$slideId/$slideN', fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Text('Loading slide…', style: TextStyle(color: Colors.black54)))),
               )
             else if (showVideo)
-              VideoTrackRenderer(main!, fit: cover ? VideoViewFit.cover : VideoViewFit.contain, mirrorMode: VideoViewMirrorMode.off)
+              VideoTrackRenderer(main!, fit: cover ? VideoViewFit.cover : VideoViewFit.contain, mirrorMode: (screen == null && mirror) ? VideoViewMirrorMode.mirror : VideoViewMirrorMode.off)
             else
               Center(child: Text(_audioOnly && !widget.host ? 'Audio only. Video is off to save data.' : waitText, style: const TextStyle(color: Colors.white70, fontSize: 18))),
             // Lecturer camera as a small movable window when a screen is being shared.
@@ -434,7 +435,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                     width: 190, height: 107,
                     decoration: BoxDecoration(borderRadius: BorderRadius.circular(14), border: Border.all(color: Colors.white54, width: 2)),
                     clipBehavior: Clip.antiAlias,
-                    child: VideoTrackRenderer(cam, fit: VideoViewFit.cover, mirrorMode: VideoViewMirrorMode.off),
+                    child: VideoTrackRenderer(cam, fit: VideoViewFit.cover, mirrorMode: mirror ? VideoViewMirrorMode.mirror : VideoViewMirrorMode.off),
                   ),
                 ),
               ),
@@ -494,17 +495,21 @@ class _LiveClassState extends State<LiveClassScreen> {
               child: Container(
                 padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
                 decoration: const BoxDecoration(gradient: LinearGradient(begin: Alignment.topCenter, end: Alignment.bottomCenter, colors: [Color(0xAA000000), Color(0x00000000)])),
-                child: Row(children: [
+                child: Column(mainAxisSize: MainAxisSize.min, crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
                   GestureDetector(onTap: _minimize, child: Container(width: 36, height: 36, margin: const EdgeInsets.only(right: 12), decoration: const BoxDecoration(color: Color(0x33FFFFFF), shape: BoxShape.circle), child: const Icon(Icons.arrow_back_rounded, size: 20))),
                   Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(999)), child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
                   const SizedBox(width: 12),
-                  Expanded(child: Text(widget.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w600))),
+                  const Spacer(),
                   _quality(),
                   const SizedBox(width: 12),
                   if (widget.host) Text('$watching watching', style: const TextStyle(color: Colors.white70)),
                   if (widget.host && _hands.isNotEmpty) ...[const SizedBox(width: 12), Text('✋ ${_hands.values.join(', ')}', style: const TextStyle(color: Colors.amber))],
                   const SizedBox(width: 12),
                   ClipRRect(borderRadius: BorderRadius.circular(8), child: appMark(28)),
+                ]),
+                const SizedBox(height: 6),
+                SizedBox(height: 22, child: _Marquee(widget.title)),
                 ]),
               ),
             ),
@@ -553,4 +558,56 @@ class _LiveClassState extends State<LiveClassScreen> {
       ),
     );
   }
+}
+
+// A long title slides slowly back and forth with soft faded edges (like WhatsApp). A short title just sits there.
+class _Marquee extends StatefulWidget {
+  const _Marquee(this.text);
+  final String text;
+  @override
+  State<_Marquee> createState() => _MarqueeState();
+}
+
+class _MarqueeState extends State<_Marquee> {
+  final _c = ScrollController();
+  bool _alive = true;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) => _loop());
+  }
+
+  Future<void> _loop() async {
+    while (_alive) {
+      await Future.delayed(const Duration(milliseconds: 1500));
+      if (!_alive || !_c.hasClients) continue;
+      final max = _c.position.maxScrollExtent;
+      if (max <= 0) continue;
+      final ms = (max * 30).round().clamp(2500, 20000);
+      await _c.animateTo(max, duration: Duration(milliseconds: ms), curve: Curves.easeInOut);
+      await Future.delayed(const Duration(milliseconds: 1200));
+      if (!_alive || !_c.hasClients) continue;
+      await _c.animateTo(0, duration: Duration(milliseconds: ms), curve: Curves.easeInOut);
+    }
+  }
+
+  @override
+  void dispose() {
+    _alive = false;
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) => ShaderMask(
+        blendMode: BlendMode.dstIn,
+        shaderCallback: (r) => const LinearGradient(colors: [Color(0x00000000), Color(0xFF000000), Color(0xFF000000), Color(0x00000000)], stops: [0, 0.06, 0.94, 1]).createShader(r),
+        child: SingleChildScrollView(
+          controller: _c,
+          scrollDirection: Axis.horizontal,
+          physics: const NeverScrollableScrollPhysics(),
+          child: Padding(padding: const EdgeInsets.symmetric(horizontal: 8), child: Text(widget.text, maxLines: 1, softWrap: false, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600))),
+        ),
+      );
 }
