@@ -342,7 +342,7 @@ class _LiveClassState extends State<LiveClassScreen> {
         child: InkWell(customBorder: const CircleBorder(), onTap: () { onTap(); _autoHide(); }, child: Padding(padding: const EdgeInsets.all(14), child: Icon(icon, color: on ? Colors.white : Colors.black, size: 24))),
       );
 
-  Widget _quality() {
+Widget _connectionQualityBadge() {
     final q = _room?.localParticipant?.connectionQuality ?? ConnectionQuality.unknown;
     final (String label, Color color) = switch (q) {
       ConnectionQuality.excellent => ('Strong', Colors.greenAccent),
@@ -501,7 +501,7 @@ class _LiveClassState extends State<LiveClassScreen> {
                   Container(padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4), decoration: BoxDecoration(color: C.red, borderRadius: BorderRadius.circular(999)), child: const Text('LIVE', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12))),
                   const SizedBox(width: 12),
                   const Spacer(),
-                  _quality(),
+                  _connectionQualityBadge(),
                   const SizedBox(width: 12),
                   if (widget.host) Text('$watching watching', style: const TextStyle(color: Colors.white70)),
                   if (widget.host && _hands.isNotEmpty) ...[const SizedBox(width: 12), Text('✋ ${_hands.values.join(', ')}', style: const TextStyle(color: Colors.amber))],
