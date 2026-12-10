@@ -27,7 +27,7 @@ class _ShellState extends State<Shell> {
       body: Stack(children: [
         IndexedStack(index: i, children: pages),
         Positioned(
-          left: 20, right: 20, bottom: 12 + MediaQuery.of(context).padding.bottom * .5,
+          left: 20, right: 20, bottom: 8 + MediaQuery.of(context).viewPadding.bottom,
           child: Container(
             height: 68,
             padding: const EdgeInsets.all(6),

@@ -6,7 +6,6 @@ import 'package:livekit_client/livekit_client.dart';
 import 'package:permission_handler/permission_handler.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../api.dart';
-import '../glow.dart';
 import '../state.dart';
 import '../theme.dart';
 import '../widgets.dart';
@@ -39,7 +38,6 @@ class _CameraModeState extends State<CameraModeScreen> {
   }
 
   Future<void> _start(String meetingId, String title) async {
-    Glow.hold('join');
     setState(() { _busy = true; _err = ''; });
     try {
       await <Permission>[Permission.camera, Permission.bluetoothConnect].request();
@@ -68,7 +66,6 @@ class _CameraModeState extends State<CameraModeScreen> {
       _title = title;
       _live = true;
     } catch (e) { _err = friendly(e); }
-    Glow.release('join');
     if (mounted) setState(() => _busy = false);
   }
 

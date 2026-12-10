@@ -19,6 +19,8 @@ import 'widgets.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  // A crash while drawing a screen is normally an empty box in release builds. Show the reason.
+  ErrorWidget.builder = (d) => Material(color: Colors.black, child: Center(child: SingleChildScrollView(padding: const EdgeInsets.all(20), child: Text('Screen error: ${d.exceptionAsString()}', style: const TextStyle(color: Colors.white)))));
   await Firebase.initializeApp(options: DefaultFirebaseOptions.currentPlatform);
   FirebaseMessaging.onBackgroundMessage(firebaseBackgroundHandler);
   SystemChrome.setEnabledSystemUIMode(SystemUiMode.edgeToEdge);

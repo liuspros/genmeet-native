@@ -65,16 +65,17 @@ class _RosterState extends State<RosterScreen> {
             if (msg.isNotEmpty) ...[gap(12), Text(msg, style: const TextStyle(color: C.mute))],
             gap(14),
             for (final r in rows) ...[
-              DarkCard(child: Row(children: [
-                Expanded(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+              DarkCard(child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text('${(r['name'] as String).isEmpty ? r['id'] : r['name']}', style: const TextStyle(fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
                   Text('${r['id']}${(r['email'] as String).isNotEmpty ? ' · ${r['email']}' : ''}', style: const TextStyle(color: C.mute, fontSize: 12)),
-                ])),
-                Text(r['linked'] == true ? 'Registered' : 'Not yet', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: r['linked'] == true ? C.blueHi : C.mute)),
+                const SizedBox(height: 10),
+                Row(children: [
+                Expanded(child: Text(r['linked'] == true ? 'Registered' : 'Not yet', style: TextStyle(fontSize: 11, fontWeight: FontWeight.w700, color: r['linked'] == true ? C.blueHi : C.mute))),
                 const SizedBox(width: 8),
                 if (r['linked'] == true) ...[SmallPill('Reset', bg: C.blue, onTap: () => _act(r, false)), const SizedBox(width: 6)],
                 SmallPill('Remove', onTap: () => _act(r, true)),
+                ]),
               ])),
               gap(10),
             ],

@@ -8,10 +8,10 @@ import 'package:shared_preferences/shared_preferences.dart';
 import 'package:wakelock_plus/wakelock_plus.dart';
 import '../api.dart';
 import '../config.dart';
-import '../glow.dart';
 import '../logos.dart';
 import '../pip.dart';
 import '../theme.dart';
+import '../whiteboard.dart';
 
 // GenMeet's own live class room (LiveKit).
 // Lecturer: camera + mic on, can end the class.
@@ -40,6 +40,8 @@ class _LiveClassState extends State<LiveClassScreen> {
   Timer? _hideTimer;
   final Map<String, String> _hands = {}; // identity -> name, the lecturer sees who raised a hand
   Map<String, dynamic>? _poll;
+  final BoardStore _board = BoardStore();
+  bool _boardLoaded = false;
   int? _myVote;
   bool _pollUi = false;
   int? _slideLocal; // a student browsing slides on their own (null = follow the lecturer)
@@ -91,7 +93,6 @@ class _LiveClassState extends State<LiveClassScreen> {
   }
 
   Future<void> _connect() async {
-    Glow.hold('join'); // the screen-edge glow stays on until we are in the class
     setState(() { _connecting = true; _err = ''; });
     try {
       await _permissions();
@@ -99,7 +100,7 @@ class _LiveClassState extends State<LiveClassScreen> {
       _hostUid = '${d['hostUid'] ?? ''}';
       final room = Room(
         roomOptions: RoomOptions(
-          adaptiveStream: true,
+          adaptiveStream: !widget.host,
           dynacast: true,
           // Light on weak phones and on students' data: 540p, 24 fps, one quality layer.
           defaultCameraCaptureOptions: const CameraCaptureOptions(params: VideoParametersPresets.h540_169),
@@ -116,7 +117,9 @@ class _LiveClassState extends State<LiveClassScreen> {
       ev.on<DataReceivedEvent>((e) {
         try {
           final m = jsonDecode(utf8.decode(e.data)) as Map<String, dynamic>;
-          if (e.topic == 'hand' && widget.host) {
+          if (e.topic == 'wb' && !widget.host) {
+            _board.apply(m);
+          } else if (e.topic == 'hand' && widget.host) {
             final who = e.participantIdentity;
             if (mounted) setState(() => m['up'] == true ? _hands[who] = '${m['name'] ?? 'Student'}' : _hands.remove(who));
           } else if (e.topic == 'poll' && m['t'] == 'poll' && mounted) {
@@ -163,8 +166,15 @@ class _LiveClassState extends State<LiveClassScreen> {
       _err = friendly(e);
       _controls = true;
     }
-    Glow.release('join');
     if (mounted) setState(() => _connecting = false);
+  }
+
+  Future<void> _loadBoard() async {
+    _boardLoaded = true;
+    try {
+      final r = await api('POST', '/api/live/board', body: {'action': 'get', 'meetingId': widget.meetingId});
+      if (r['board'] != null && mounted) _board.load(r['board'] as Map);
+    } catch (_) { _boardLoaded = false; }
   }
 
   Map<String, dynamic> _meta() {
@@ -319,7 +329,6 @@ class _LiveClassState extends State<LiveClassScreen> {
   void dispose() {
     Pip.setReady(false);
     Pip.inPip.removeListener(_onPip);
-    Glow.release('join');
     _hideTimer?.cancel();
     _noteTimer?.cancel();
     final room = _room, ev = _events;
@@ -342,7 +351,7 @@ class _LiveClassState extends State<LiveClassScreen> {
         child: InkWell(customBorder: const CircleBorder(), onTap: () { onTap(); _autoHide(); }, child: Padding(padding: const EdgeInsets.all(14), child: Icon(icon, color: on ? Colors.white : Colors.black, size: 24))),
       );
 
-Widget _connectionQualityBadge() {
+  Widget _connectionQualityBadge() {
     final q = _room?.localParticipant?.connectionQuality ?? ConnectionQuality.unknown;
     final (String label, Color color) = switch (q) {
       ConnectionQuality.excellent => ('Strong', Colors.greenAccent),
@@ -384,8 +393,15 @@ Widget _connectionQualityBadge() {
 
   @override
   Widget build(BuildContext context) {
-    final (screen, cam, slide) = _stage();
-    final main = slide != null ? null : (screen ?? cam);
+    var (screen, cam, slide) = _stage();
+    // The lecturer's own preview comes straight from this phone, as in camera mode.
+    if (widget.host) {
+      final Object? own = _room?.localParticipant?.videoTrackPublications.firstOrNull?.track;
+      if (own is VideoTrack && _cam) cam = own;
+    }
+    final board = !widget.host && _meta()['board'] is Map ? _meta()['board'] as Map : null;
+    if (board != null && !_boardLoaded) _loadBoard();
+    final main = slide != null || board != null ? null : (screen ?? cam);
     final cover = _fitCover ?? (screen == null);
     final slideId = slide?['id'] as String?;
     final slideTotal = (slide?['t'] as num?)?.toInt() ?? 0;
@@ -416,7 +432,9 @@ Widget _connectionQualityBadge() {
           behavior: HitTestBehavior.opaque,
           onTap: _tap,
           child: Stack(fit: StackFit.expand, children: [
-            if (slideId != null)
+            if (board != null)
+              BoardView(store: _board, page: ((board['n'] as num?)?.toInt() ?? 1).clamp(1, 40) - 1)
+            else if (slideId != null)
               InteractiveViewer(
                 key: ValueKey('$slideId-$slideN'), minScale: 1, maxScale: 4,
                 child: Container(color: Colors.white, alignment: Alignment.center, child: Image.network('$apiBase/api/live/slide/$slideId/$slideN', fit: BoxFit.contain, gaplessPlayback: true, errorBuilder: (_, __, ___) => const Text('Loading slide…', style: TextStyle(color: Colors.black54)))),
@@ -426,7 +444,7 @@ Widget _connectionQualityBadge() {
             else
               Center(child: Text(_audioOnly && !widget.host ? 'Audio only. Video is off to save data.' : waitText, style: const TextStyle(color: Colors.white70, fontSize: 18))),
             // Lecturer camera as a small movable window when a screen is being shared.
-            if (!inPip && (screen != null || slideId != null) && cam != null && !_audioOnly)
+            if (!inPip && (screen != null || slideId != null || board != null) && cam != null && !_audioOnly)
               Positioned(
                 right: _pipRight, bottom: _pipBottom,
                 child: GestureDetector(
@@ -440,7 +458,7 @@ Widget _connectionQualityBadge() {
                 ),
               ),
             // Slide pages: students can look back on their own, then return to the lecturer.
-            if (!inPip && slideId != null)
+            if (!inPip && slideId != null && board == null)
               Positioned(
                 top: 54, left: 0, right: 0,
                 child: Center(child: Container(

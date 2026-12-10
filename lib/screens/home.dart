@@ -100,9 +100,9 @@ class _HomeState extends State<HomeScreen> {
             ])),
             gap(14),
           ],
-          SingleChildScrollView(scrollDirection: Axis.horizontal, child: Row(children: [
+          Wrap(runSpacing: 8, children: [
             for (final t in _tabs) Padding(padding: const EdgeInsets.only(right: 8), child: SmallPill(t, bg: active == t ? Colors.white : C.card2, fg: active == t ? C.ink : const Color(0xFFC9C9D0), onTap: () => setState(() => tab = t))),
-          ])),
+          ]),
           gap(14),
           if (s.error != null) ...[Notice(s.error!), gap(10)],
           if (err.isNotEmpty) ...[Notice(err), gap(10)],

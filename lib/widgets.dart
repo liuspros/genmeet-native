@@ -87,7 +87,12 @@ class Field extends StatelessWidget {
   @override
   Widget build(BuildContext context) => Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
         Padding(padding: const EdgeInsets.only(left: 16, bottom: 6), child: Text(label, style: const TextStyle(fontSize: 12, color: C.mute))),
-        TextField(controller: controller, obscureText: obscure, maxLines: maxLines, keyboardType: keyboard, onChanged: onChanged, decoration: InputDecoration(hintText: hint)),
+        TextField(controller: controller, obscureText: obscure, maxLines: maxLines, keyboardType: keyboard, onChanged: onChanged, decoration: InputDecoration(
+          hintText: hint,
+          // Big boxes get gentle corners; the fully round pill shape turns them into an oval.
+          enabledBorder: maxLines > 1 ? OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: C.line)) : null,
+          focusedBorder: maxLines > 1 ? OutlineInputBorder(borderRadius: BorderRadius.circular(24), borderSide: const BorderSide(color: C.blueHi)) : null,
+        )),
       ]);
 }
 
